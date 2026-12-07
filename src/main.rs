@@ -255,6 +255,19 @@ struct RunArgs {
     )]
     proxy_trust_forwarded: bool,
 
+    /// Make no request to the internet: no Hugging Face model metadata and no
+    /// provider avatars. For hosts in a network without internet access,
+    /// where every lookup would only time out. Models still show by name.
+    #[arg(
+        long,
+        env = "SPARK_DASHBOARD_OFFLINE",
+        value_parser = clap::builder::BoolishValueParser::new(),
+        num_args = 0..=1,
+        default_value_t = false,
+        default_missing_value = "true"
+    )]
+    offline: bool,
+
     /// Seconds without a request after which a session counts as idle.
     #[arg(long, env = "SPARK_DASHBOARD_SESSION_IDLE_SECS", default_value_t = 60)]
     session_idle_secs: u64,
@@ -392,6 +405,11 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
         tracing::info!(
             "Demo mode: simulated GPUs, engines and system metrics; NVML and engine detection are off"
         );
+    }
+
+    if args.offline {
+        engines::set_offline(true);
+        tracing::info!("Offline mode: no Hugging Face lookups");
     }
 
     let (tx, _rx) = broadcast::channel::<String>(16);

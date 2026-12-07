@@ -7,6 +7,7 @@ pub mod histogram;
 pub mod infernix;
 pub mod llamacpp;
 mod model_info;
+pub use model_info::set_offline;
 pub mod ollama;
 pub mod prometheus;
 pub mod retention;
