@@ -6,6 +6,7 @@ mod deploy_files;
 mod engines;
 mod hub;
 mod metrics;
+mod proxy;
 mod server;
 mod ws;
 
@@ -50,6 +51,12 @@ enum Command {
     /// Used as the container HEALTHCHECK: the distroless runtime has no shell or
     /// `wget`, so the image execs the binary itself to check liveness.
     Healthcheck(HealthcheckArgs),
+    /// Serve a stand-in Ollama/OpenAI engine for testing the session proxy
+    /// without GPUs or models. Generates nothing real.
+    MockEngine(cli::mock_engine::MockEngineArgs),
+    /// Run many concurrent streaming clients against an engine or the
+    /// session proxy and report time to first token and total time.
+    Loadtest(cli::loadtest::LoadtestArgs),
 }
 
 #[derive(Args, Debug)]
@@ -223,6 +230,43 @@ struct RunArgs {
     )]
     hub_host: Vec<String>,
 
+    /// Run the session proxy: listen on LISTEN and forward everything to the
+    /// engine at UPSTREAM unchanged, accounting each inference request to the
+    /// client's source IP. Repeat, or separate with commas, for several
+    /// engines. Example: 0.0.0.0:11435=http://127.0.0.1:11434
+    #[arg(
+        long,
+        value_name = "LISTEN=UPSTREAM",
+        env = "SPARK_DASHBOARD_PROXY",
+        value_delimiter = ','
+    )]
+    proxy: Vec<String>,
+
+    /// Take a proxied request's client address from X-Forwarded-For, for a
+    /// session proxy that sits behind another reverse proxy. Off by default:
+    /// a client could otherwise claim any address.
+    #[arg(
+        long,
+        env = "SPARK_DASHBOARD_PROXY_TRUST_FORWARDED",
+        value_parser = clap::builder::BoolishValueParser::new(),
+        num_args = 0..=1,
+        default_value_t = false,
+        default_missing_value = "true"
+    )]
+    proxy_trust_forwarded: bool,
+
+    /// Seconds without a request after which a session counts as idle.
+    #[arg(long, env = "SPARK_DASHBOARD_SESSION_IDLE_SECS", default_value_t = 60)]
+    session_idle_secs: u64,
+
+    /// Seconds without a request after which a session is forgotten.
+    #[arg(
+        long,
+        env = "SPARK_DASHBOARD_SESSION_EXPIRE_SECS",
+        default_value_t = 1800
+    )]
+    session_expire_secs: u64,
+
     /// Enable the experimental log viewer at /ws/logs (Linux only).
     ///
     /// When set, the dashboard streams container logs from the Docker daemon
@@ -249,6 +293,10 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Some(Command::Service(cmd)) => cli::service::dispatch(cmd),
         Some(Command::Healthcheck(args)) => return cli::healthcheck::run(args.port),
+        Some(Command::MockEngine(args)) => {
+            run_tool(async move { cli::mock_engine::run(args).await.map_err(|e| e.to_string()) })
+        }
+        Some(Command::Loadtest(args)) => run_tool(cli::loadtest::run(args)),
         None => run_server(cli.run),
     };
 
@@ -299,6 +347,16 @@ fn simulated_gpu_count(args: &RunArgs) -> u32 {
     }
 }
 
+fn run_tool(
+    task: impl std::future::Future<Output = Result<(), String>>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(task)
+        .map_err(Into::into)
+}
+
 fn run_server(args: RunArgs) -> Result<(), Box<dyn std::error::Error>> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -338,6 +396,8 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
 
     let (tx, _rx) = broadcast::channel::<String>(16);
 
+    let (sessions, proxy_tasks) = start_proxies(&args)?;
+
     // Shared engine state: engine collector writes, metrics collector reads
     let engine_state: Arc<RwLock<Vec<engines::EngineSnapshot>>> = Arc::new(RwLock::new(Vec::new()));
 
@@ -371,6 +431,7 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
             gpu_count,
             engine_state.clone(),
             start,
+            sessions.clone(),
         )),
         None => tokio::spawn(metrics::metrics_collector(
             tx.clone(),
@@ -378,6 +439,7 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
             args.gpu_index,
             gpu_count,
             engine_state.clone(),
+            sessions.clone(),
         )),
     };
 
@@ -398,6 +460,7 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
         config,
         retention,
         hub,
+        sessions,
     });
 
     let addr = format!("{}:{}", args.bind, args.port);
@@ -410,12 +473,56 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
         served = axum::serve(listener, app) => return Ok(served?),
         result = engine_task => ("engine collector", result),
         result = metrics_task => ("metrics collector", result),
+        result = first_to_end(proxy_tasks) => ("session proxy", result),
     };
     let reason = match result {
         Ok(()) => "returned".to_string(),
         Err(err) => err.to_string(),
     };
     Err(format!("{task} task ended ({reason}), exiting").into())
+}
+
+type ProxyTask = tokio::task::JoinHandle<()>;
+type Proxies = (Option<Arc<proxy::sessions::Sessions>>, Vec<ProxyTask>);
+
+/// Starts one session proxy listener per `--proxy`. An address that cannot be
+/// bound ends the process: clients would otherwise silently miss the proxy.
+fn start_proxies(args: &RunArgs) -> Result<Proxies, Box<dyn std::error::Error>> {
+    if args.proxy.is_empty() {
+        return Ok((None, Vec::new()));
+    }
+    let specs = args
+        .proxy
+        .iter()
+        .map(|spec| proxy::parse_spec(spec))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| format!("--proxy: {err}"))?;
+    let sessions = Arc::new(proxy::sessions::Sessions::new(proxy::sessions::Config {
+        idle_after: std::time::Duration::from_secs(args.session_idle_secs),
+        expire_after: std::time::Duration::from_secs(args.session_expire_secs),
+    }));
+    let proxy = proxy::Proxy::new(sessions.clone(), args.proxy_trust_forwarded);
+    let tasks = specs
+        .into_iter()
+        .map(|spec| {
+            let proxy = proxy.clone();
+            tokio::spawn(async move {
+                let listen = spec.listen;
+                if let Err(err) = proxy.serve(spec).await {
+                    tracing::error!("session proxy on {listen} stopped: {err}");
+                }
+            })
+        })
+        .collect();
+    Ok((Some(sessions), tasks))
+}
+
+/// Resolves when the first of `tasks` ends; never, when there are none.
+async fn first_to_end(tasks: Vec<ProxyTask>) -> Result<(), tokio::task::JoinError> {
+    if tasks.is_empty() {
+        return std::future::pending().await;
+    }
+    futures_util::future::select_all(tasks).await.0
 }
 
 /// Starts hub mode when `--hub` or any `--hub-host` asks for it.

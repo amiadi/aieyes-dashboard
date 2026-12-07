@@ -26,6 +26,9 @@ pub struct MetricsSnapshot {
     pub network: NetworkMetrics,
     pub engines: Vec<EngineSnapshot>,
     pub gpu_events: Vec<gpu::GpuEvent>,
+    /// Client sessions seen by the session proxy; `null` when this agent runs
+    /// no `--proxy`. See [`crate::proxy`].
+    pub sessions: Option<crate::proxy::sessions::SessionsReport>,
 }
 
 /// Runs the metrics collection loop, broadcasting JSON snapshots to all subscribers.
@@ -40,6 +43,7 @@ pub async fn metrics_collector(
     gpu_index: Option<u32>,
     simulate_gpus: u32,
     engine_state: std::sync::Arc<tokio::sync::RwLock<Vec<EngineSnapshot>>>,
+    sessions: Option<std::sync::Arc<crate::proxy::sessions::Sessions>>,
 ) {
     let mut interval = tokio::time::interval(Duration::from_millis(poll_interval_ms));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -172,6 +176,7 @@ pub async fn metrics_collector(
             network: network::collect_network_metrics(&networks, &mut network_refresh),
             engines,
             gpu_events,
+            sessions: sessions.as_ref().map(|s| s.report()),
         };
 
         match serde_json::to_string(&snapshot) {
@@ -194,6 +199,7 @@ pub async fn metrics_collector(
     _gpu_index: Option<u32>,
     simulate_gpus: u32,
     engine_state: std::sync::Arc<tokio::sync::RwLock<Vec<EngineSnapshot>>>,
+    sessions: Option<std::sync::Arc<crate::proxy::sessions::Sessions>>,
 ) {
     let mut interval = tokio::time::interval(Duration::from_millis(poll_interval_ms));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -248,6 +254,7 @@ pub async fn metrics_collector(
             network: network::collect_network_metrics(&networks, &mut network_refresh),
             engines,
             gpu_events,
+            sessions: sessions.as_ref().map(|s| s.report()),
         };
 
         match serde_json::to_string(&snapshot) {
