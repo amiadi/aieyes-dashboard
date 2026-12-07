@@ -33,6 +33,10 @@ pub struct MockEngineArgs {
     /// Model name reported by the list routes.
     #[arg(long, default_value = "mock-model")]
     pub model: String,
+    /// Require this bearer token on the `/v1/*` routes, as vLLM does when
+    /// started with `--api-key`; without it they answer 401. Unset = open.
+    #[arg(long, env = "AIEYES_DASHBOARD_MOCK_API_KEY")]
+    pub api_key: Option<String>,
 }
 
 pub async fn run(args: MockEngineArgs) -> std::io::Result<()> {
@@ -59,7 +63,32 @@ pub fn router(args: MockEngineArgs) -> Router {
         .route("/api/ps", get(tags))
         .route("/v1/models", get(models))
         .route("/health", get(|| async { "" }))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            require_key,
+        ))
         .with_state(state)
+}
+
+/// vLLM's `--api-key` check: every `/v1/*` request needs
+/// `Authorization: Bearer <key>`; other routes stay open.
+async fn require_key(
+    State(a): State<Arc<MockEngineArgs>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let key = a.api_key.as_deref();
+    if let Some(key) = key.filter(|_| request.uri().path().starts_with("/v1/")) {
+        let sent = request
+            .headers()
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "));
+        if sent != Some(key) {
+            return (StatusCode::UNAUTHORIZED, r#"{"error":"Unauthorized"}"#).into_response();
+        }
+    }
+    next.run(request).await
 }
 
 async fn tags(State(a): State<Arc<MockEngineArgs>>) -> Json<serde_json::Value> {
@@ -221,12 +250,17 @@ mod tests {
     use super::*;
 
     async fn spawn() -> String {
+        spawn_with_key(None).await
+    }
+
+    async fn spawn_with_key(api_key: Option<&str>) -> String {
         let args = MockEngineArgs {
             listen: "127.0.0.1:0".parse().unwrap(),
             tokens: 4,
             token_interval_ms: 1,
             ttft_ms: 1,
             model: "m".into(),
+            api_key: api_key.map(str::to_string),
         };
         let listener = tokio::net::TcpListener::bind(args.listen).await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -291,5 +325,36 @@ mod tests {
                 assert_eq!(chunks, 4, "{path} {body}");
             }
         }
+    }
+
+    /// Behind `--api-key` the `/v1/*` routes need the bearer token, as on a
+    /// vLLM started with one; health stays open.
+    #[tokio::test]
+    async fn a_keyed_mock_refuses_v1_requests_without_the_key() {
+        let base = spawn_with_key(Some("k")).await;
+        let models = format!("{base}/v1/models");
+        let status = |r: reqwest::Response| r.status().as_u16();
+        assert_eq!(status(http().get(&models).send().await.unwrap()), 401);
+        let wrong = http().get(&models).bearer_auth("x").send().await.unwrap();
+        assert_eq!(status(wrong), 401);
+        let right = http().get(&models).bearer_auth("k").send().await.unwrap();
+        assert_eq!(status(right), 200);
+        let health = http().get(format!("{base}/health")).send().await.unwrap();
+        assert_eq!(status(health), 200);
+    }
+
+    /// The dashboard's vLLM adapter, given the engine key
+    /// (`--engine-api-key`), reads the served model from a keyed engine;
+    /// without the key it cannot.
+    #[tokio::test]
+    async fn the_vllm_adapter_reads_a_keyed_engine_with_its_key() {
+        use crate::engines::{vllm::VllmAdapter, EngineAdapter};
+        let base = spawn_with_key(Some("k")).await;
+        let name = |key: Option<&str>| {
+            let adapter = VllmAdapter::new(http(), base.clone(), None, key.map(str::to_string));
+            async move { adapter.get_model_info().await.model.map(|m| m.name) }
+        };
+        assert_eq!(name(Some("k")).await.as_deref(), Some("m"));
+        assert_eq!(name(None).await, None);
     }
 }
