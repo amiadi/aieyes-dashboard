@@ -74,6 +74,15 @@ services:
       # unauthenticated and engine logs can contain prompts — see the README's
       # "Log viewer" section before enabling.
       - SPARK_DASHBOARD_ENABLE_LOG_VIEWER=${SPARK_DASHBOARD_ENABLE_LOG_VIEWER:-0}
+      # Air-gapped networks: no Hugging Face lookups.
+      - SPARK_DASHBOARD_OFFLINE=${SPARK_DASHBOARD_OFFLINE:-0}
+      # Session proxy: LISTEN=UPSTREAM pairs, comma-separated. Host networking
+      # (above) lets it listen on the host and reach published engine ports.
+      - SPARK_DASHBOARD_PROXY
+      - SPARK_DASHBOARD_PROXY_TRUST_FORWARDED=${SPARK_DASHBOARD_PROXY_TRUST_FORWARDED:-0}
+      # Hub mode: watch other hosts' agents.
+      - SPARK_DASHBOARD_HUB=${SPARK_DASHBOARD_HUB:-0}
+      - SPARK_DASHBOARD_HUB_HOSTS
       - RUST_LOG=${RUST_LOG:-info}
 
     restart: unless-stopped

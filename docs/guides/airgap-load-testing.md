@@ -18,25 +18,9 @@ Example layout used below — substitute your own addresses and ports:
 
 ## 0. Bring the binary in
 
-On a connected machine with the same CPU architecture as the servers:
-
-```bash
-cd frontend && npm ci && npm run build && cd ..
-cargo build --release --locked
-sha256sum target/release/spark-dashboard > spark-dashboard.sha256
-```
-
-Carry `target/release/spark-dashboard` and the checksum file in by your usual
-transfer process, then on each server:
-
-```bash
-sha256sum -c spark-dashboard.sha256
-sudo install -m 0755 spark-dashboard /usr/local/bin/spark-dashboard
-spark-dashboard --version
-```
-
-The binary needs glibc, the NVIDIA driver (for NVML) and, for container
-discovery, read access to `/var/run/docker.sock` — nothing else.
+Use the bundle from [airgap-deployment.md](airgap-deployment.md) (steps 1–2):
+the `spark-dashboard` binary in it holds every tool below. On a host where
+the agent is installed it is already at `/usr/local/bin/spark-dashboard`.
 
 ## 1. Find the engines' ports
 

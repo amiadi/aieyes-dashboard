@@ -602,6 +602,15 @@ stand-in Ollama/OpenAI engine) and `spark-dashboard loadtest` (concurrent
 streaming clients, TTFT and total-time percentiles, `--compare` for direct vs.
 proxied). See [the air-gapped test guide](docs/guides/airgap-load-testing.md).
 
+### Air-gapped networks (`--offline`)
+
+`--offline` (`SPARK_DASHBOARD_OFFLINE=1`) stops every request to the
+internet: no Hugging Face model metadata or provider avatars, so nothing waits
+on a timeout. Fonts are bundled into the binary. `deploy/airgap/build-bundle.sh`
+builds a self-contained bundle (binary, config example, guides, optional
+Docker image, checksums); [the deployment guide](docs/guides/airgap-deployment.md)
+takes it from there.
+
 ### Per-model retention
 
 The token totals, request totals, latency means and percentiles, SLO goodput
