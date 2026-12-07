@@ -4,7 +4,8 @@ Try the dashboard on a single machine where Ollama already runs in a
 container: the dashboard runs as a container too, its UI is reachable from
 the whole local network on port **3333**, and clients reach Ollama through the
 session proxy on port **11435**. No hub is needed — the agent serves its own
-UI. For several hosts or a network without internet, see
+UI. To try hub mode on this same machine, see
+[hub-on-one-host.md](hub-on-one-host.md). For several hosts or a network without internet, see
 [airgap-deployment.md](airgap-deployment.md).
 
 The example host is `192.168.1.159`; substitute your own.
