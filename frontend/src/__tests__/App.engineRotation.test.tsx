@@ -20,7 +20,7 @@ import type { EngineMetrics, EngineSnapshot, MetricsSnapshot } from '../types/me
 substituteWebSocket()
 
 const GIB = 1_073_741_824
-const STORAGE_KEY = 'spark-dashboard:engine-rotation'
+const STORAGE_KEY = 'aieyes-dashboard:engine-rotation'
 
 const ALPHA = 'http://localhost:8000'
 const BETA = 'http://localhost:8001'

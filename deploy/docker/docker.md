@@ -1,8 +1,8 @@
-# Running spark-dashboard with Docker
+# Running aieyes-dashboard with Docker
 
 Containers are a first-class deployment path, peer to the `cargo install` +
 systemd route. The image is published multi-arch (`linux/amd64`, `linux/arm64`)
-to **`ghcr.io/niklasfrick/spark-dashboard`**, tagged `:vX.Y.Z`, `:vX.Y`, and
+to **`ghcr.io/amiadi/aieyes-dashboard`**, tagged `:vX.Y.Z`, `:vX.Y`, and
 `:latest`.
 
 ## Quick start
@@ -11,7 +11,7 @@ to **`ghcr.io/niklasfrick/spark-dashboard`**, tagged `:vX.Y.Z`, `:vX.Y`, and
 docker run --rm --gpus all --pid=host -p 3000:3000 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   --group-add "$(getent group docker | cut -d: -f3)" \
-  ghcr.io/niklasfrick/spark-dashboard:latest
+  ghcr.io/amiadi/aieyes-dashboard:latest
 ```
 
 The dashboard is served on port 3000. `--group-add` joins the host's docker
@@ -38,20 +38,20 @@ cd deploy/docker
 cp .env.docker.example .env
 # set DOCKER_GID — see "The DOCKER_GID gotcha" below
 docker compose up -d
-docker compose logs -f spark-dashboard
+docker compose logs -f aieyes-dashboard
 ```
 
-By default Compose **pulls** `ghcr.io/niklasfrick/spark-dashboard:latest`. To
+By default Compose **pulls** `ghcr.io/amiadi/aieyes-dashboard:latest`. To
 build from a local checkout instead:
 
 ```bash
 docker compose build && docker compose up -d
 ```
 
-Pin a specific version or a dev tag with `SPARK_DASHBOARD_IMAGE` in `.env`:
+Pin a specific version or a dev tag with `AIEYES_DASHBOARD_IMAGE` in `.env`:
 
 ```bash
-SPARK_DASHBOARD_IMAGE=ghcr.io/niklasfrick/spark-dashboard:v0.10.0
+AIEYES_DASHBOARD_IMAGE=ghcr.io/amiadi/aieyes-dashboard:v0.10.0
 ```
 
 ## Networking modes
@@ -61,7 +61,7 @@ SPARK_DASHBOARD_IMAGE=ghcr.io/niklasfrick/spark-dashboard:v0.10.0
 `network_mode: host` lets the dashboard reach engines bound to the host network
 (e.g. vLLM started via sparkrun) and discover host processes. The dashboard
 listens directly on the host's port 3000. This is the right default for a
-single-tenant GPU box. In this mode `SPARK_DASHBOARD_PORT` is the port the app
+single-tenant GPU box. In this mode `AIEYES_DASHBOARD_PORT` is the port the app
 binds **directly on the host** (there's no port mapping) — set it to move the
 dashboard off `:3000`, e.g. when a `cargo install`ed instance already owns 3000.
 
@@ -96,13 +96,13 @@ directly.
 
 The dashboard layout an operator saves in the UI is stored server-side as a
 single document, `dashboards.json`, under the container's
-`/var/lib/spark-dashboard` — the value of `SPARK_DASHBOARD_STATE_DIR`. Compose
-backs that path with a named volume, `spark-dashboard-state`, so the
+`/var/lib/aieyes-dashboard` — the value of `AIEYES_DASHBOARD_STATE_DIR`. Compose
+backs that path with a named volume, `aieyes-dashboard-state`, so the
 configuration outlives container replacement:
 
 ```yaml
 volumes:
-  - spark-dashboard-state:/var/lib/spark-dashboard
+  - aieyes-dashboard-state:/var/lib/aieyes-dashboard
 ```
 
 The same volume holds `retention.json`, the per-model totals and latency
@@ -115,15 +115,15 @@ deletes them** — that is the reset button. Inspect or back up the document
 without a shell in the container (there isn't one):
 
 ```bash
-docker volume inspect spark-dashboard-state         # where it lives on the host
-docker run --rm -v spark-dashboard-state:/state -w /state \
+docker volume inspect aieyes-dashboard-state         # where it lives on the host
+docker run --rm -v aieyes-dashboard-state:/state -w /state \
   busybox cat dashboards.json > dashboards.backup.json
 
 # restore, keeping the runtime uid's ownership; reload open dashboards after
-docker compose stop spark-dashboard
-docker run --rm -i -v spark-dashboard-state:/state -u 65532:65532 \
+docker compose stop aieyes-dashboard
+docker run --rm -i -v aieyes-dashboard-state:/state -u 65532:65532 \
   busybox sh -c 'cat > /state/dashboards.json' < dashboards.backup.json
-docker compose start spark-dashboard
+docker compose start aieyes-dashboard
 ```
 
 **The document's format is internal and subject to change** — copy the file
@@ -135,27 +135,27 @@ With plain `docker run`, pass the volume yourself — otherwise the configuratio
 lives on the container's writable layer and dies with the container:
 
 ```bash
--v spark-dashboard-state:/var/lib/spark-dashboard
+-v aieyes-dashboard-state:/var/lib/aieyes-dashboard
 ```
 
 **Why the mount point already exists in the image:** Docker creates a mount
 target the image lacks as a *root-owned* directory, and the container runs as
 uid 65532 with no shell and no entrypoint script to `chown` from — a distroless
-image has neither. The image therefore ships `/var/lib/spark-dashboard`
+image has neither. The image therefore ships `/var/lib/aieyes-dashboard`
 pre-created and owned by 65532, and Docker seeds the fresh named volume from it,
 ownership included.
 
-That is why `SPARK_DASHBOARD_STATE_DIR` is worth leaving alone. Compose feeds it
+That is why `AIEYES_DASHBOARD_STATE_DIR` is worth leaving alone. Compose feeds it
 to both the mount point and the app, so the two cannot drift — but only the
 default path is pre-created in the image, so any other value gives you a
 root-owned volume the app cannot write. It then serves reads, refuses writes
-with `503`, and marks every response `x-spark-dashboard-read-only: true`. To
+with `503`, and marks every response `x-aieyes-dashboard-read-only: true`. To
 relocate the state anyway, use a bind mount you have chowned to `65532:65532`
 yourself. The startup log line naming the state directory is the first place to
 look:
 
 ```bash
-docker compose logs spark-dashboard | grep 'state directory'
+docker compose logs aieyes-dashboard | grep 'state directory'
 ```
 
 ## GPU passthrough
@@ -174,8 +174,8 @@ deploy:
           capabilities: [gpu]
 ```
 
-For `docker run`, the equivalent is `--gpus all`. Spark Dashboard monitors all
-visible NVIDIA GPUs by default; set `SPARK_DASHBOARD_GPU_INDEX` to focus on one
+For `docker run`, the equivalent is `--gpus all`. AIEyes Dashboard monitors all
+visible NVIDIA GPUs by default; set `AIEYES_DASHBOARD_GPU_INDEX` to focus on one
 specific device.
 
 ## Environment variables
@@ -185,21 +185,21 @@ All are optional; defaults match the binary. Set them in `.env`.
 | Variable                            | Default     | Purpose                                              |
 | ----------------------------------- | ----------- | ---------------------------------------------------- |
 | `DOCKER_GID`                        | `999`       | Host docker group GID for socket access (see below). |
-| `SPARK_DASHBOARD_IMAGE`             | `…:latest`  | Image Compose runs when not building from source.    |
-| `SPARK_DASHBOARD_PORT`              | `3000`      | Listen port.                                         |
-| `SPARK_DASHBOARD_BIND`              | `0.0.0.0`   | Bind address.                                        |
-| `SPARK_DASHBOARD_POLL_INTERVAL`     | `1000`      | Metrics polling interval (ms).                       |
-| `SPARK_DASHBOARD_STATE_DIR`         | `/var/lib/spark-dashboard` | Where saved dashboards live; move the volume mount with it. |
-| `SPARK_DASHBOARD_GPU_INDEX`         | _(unset)_   | Optional NVML GPU index; unset monitors all GPUs.    |
-| `SPARK_DASHBOARD_SIMULATE_GPUS`     | `0`         | Dev aid: append N fictive GPUs with simulated data.  |
-| `SPARK_DASHBOARD_PROVIDER_API_KEY`  | _(unset)_   | Fallback API key for auth-gated engines.             |
-| `SPARK_DASHBOARD_ENGINE`            | _(unset)_   | Manual engine type(s), comma-separated, paired by position with `_ENGINE_URL`. |
-| `SPARK_DASHBOARD_ENGINE_URL`        | _(unset)_   | Manual engine endpoint URL(s), comma-separated.      |
-| `SPARK_DASHBOARD_ENGINE_API_KEY`    | _(unset)_   | Per-endpoint API key(s), paired by position with `_ENGINE_URL`; works without `_ENGINE` (e.g. an infernix server with a key). |
+| `AIEYES_DASHBOARD_IMAGE`             | `…:latest`  | Image Compose runs when not building from source.    |
+| `AIEYES_DASHBOARD_PORT`              | `3000`      | Listen port.                                         |
+| `AIEYES_DASHBOARD_BIND`              | `0.0.0.0`   | Bind address.                                        |
+| `AIEYES_DASHBOARD_POLL_INTERVAL`     | `1000`      | Metrics polling interval (ms).                       |
+| `AIEYES_DASHBOARD_STATE_DIR`         | `/var/lib/aieyes-dashboard` | Where saved dashboards live; move the volume mount with it. |
+| `AIEYES_DASHBOARD_GPU_INDEX`         | _(unset)_   | Optional NVML GPU index; unset monitors all GPUs.    |
+| `AIEYES_DASHBOARD_SIMULATE_GPUS`     | `0`         | Dev aid: append N fictive GPUs with simulated data.  |
+| `AIEYES_DASHBOARD_PROVIDER_API_KEY`  | _(unset)_   | Fallback API key for auth-gated engines.             |
+| `AIEYES_DASHBOARD_ENGINE`            | _(unset)_   | Manual engine type(s), comma-separated, paired by position with `_ENGINE_URL`. |
+| `AIEYES_DASHBOARD_ENGINE_URL`        | _(unset)_   | Manual engine endpoint URL(s), comma-separated.      |
+| `AIEYES_DASHBOARD_ENGINE_API_KEY`    | _(unset)_   | Per-endpoint API key(s), paired by position with `_ENGINE_URL`; works without `_ENGINE` (e.g. an infernix server with a key). |
 | `RUST_LOG`                          | `info`      | Log filter (`error`/`warn`/`info`/`debug`/`trace`).  |
 
 The three engine variables are passed to the container only when set; leave
-them unset rather than empty (an empty `SPARK_DASHBOARD_ENGINE` is read as one
+them unset rather than empty (an empty `AIEYES_DASHBOARD_ENGINE` is read as one
 engine of type `""` and logs a warning). See the README's engine sections for
 the pairing rules.
 
@@ -209,7 +209,7 @@ The container exposes a liveness endpoint at **`/healthz`** (returns `200 ok`).
 The image's `HEALTHCHECK` polls it every 30s. Check status with:
 
 ```bash
-docker inspect spark-dashboard --format '{{.State.Health.Status}}'   # -> healthy
+docker inspect aieyes-dashboard --format '{{.State.Health.Status}}'   # -> healthy
 ```
 
 It reports that the HTTP server is up — engine/GPU health is surfaced live over
@@ -256,7 +256,7 @@ binary's own `healthcheck` subcommand instead of shelling out to `wget`.
 docker compose pull && docker compose up -d
 ```
 
-Or pin to a new explicit `SPARK_DASHBOARD_IMAGE` tag and re-run `up -d`.
+Or pin to a new explicit `AIEYES_DASHBOARD_IMAGE` tag and re-run `up -d`.
 
 ## Building / testing locally
 

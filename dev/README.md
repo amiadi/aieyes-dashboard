@@ -1,9 +1,9 @@
 # dev/
 
-Development-only scripts for spark-dashboard. Configuration is read from a
+Development-only scripts for aieyes-dashboard. Configuration is read from a
 repo-root `.env` file — copy `dev/.env.example` to `.env` and edit before running.
 
-For **production installs**, use `cargo install spark-dashboard` or
+For **production installs**, use `cargo install aieyes-dashboard` or
 `deploy/host/install.sh`. See the repo [README](../README.md#install-on-your-linux-host).
 
 ## Scripts
@@ -18,7 +18,7 @@ Runs the full dev environment:
 3. builds and starts the Rust backend on the remote host (`cargo build --release`,
    which embeds the freshly-built `frontend/dist/`)
 4. starts the Vite dev server locally on port 5173 with a proxy to the backend
-5. streams remote backend logs from `/tmp/spark-dashboard.log`
+5. streams remote backend logs from `/tmp/aieyes-dashboard.log`
 6. watches `src/` and `Cargo.toml` — on change, re-syncs and rebuilds the backend
 
 Two URLs, two behaviors:
@@ -74,7 +74,7 @@ discovery. See [`.env.docker.example`](../deploy/docker/.env.docker.example).
 
 ### `./dev/record-demo.sh` — the README demo GIF
 
-Records the demo at the top of the repo README from `spark-dashboard --demo`,
+Records the demo at the top of the repo README from `aieyes-dashboard --demo`,
 entirely on this machine — no remote host, GPU or `.env` needed:
 
 ```bash
@@ -89,7 +89,7 @@ Legacy layout, a rename, a layout edit (remove three panels to make room, add
 one, drag it and resize it flush with its neighbour), a panel's time window, and
 back. Capture starts 70 s after the server does, so the charts open on full
 waveforms; a run takes about two minutes. ffmpeg turns the capture into
-`docs/spark-dashboard-demo-X-Y-Z.gif` and `.mp4` (1280×800, 15 fps); the older
+`docs/aieyes-dashboard-demo-X-Y-Z.gif` and `.mp4` (1280×800, 15 fps); the older
 demo files in `docs/` are deleted and the README's image link is rewritten. A
 GIF over 10 MB fails the run and leaves `docs/` untouched.
 
@@ -104,7 +104,7 @@ Face and the fonts from Google Fonts. Commit the new files and the README change
 |--------------------|--------------------------------------------------------------|
 | `DEPLOY_USER`      | SSH user on the remote host (required)                       |
 | `DEPLOY_HOST`      | Hostname or IP of the remote host (required)                 |
-| `DEPLOY_DIR`       | Project path on the remote host, relative to remote home (default `spark-dashboard`) |
+| `DEPLOY_DIR`       | Project path on the remote host, relative to remote home (default `aieyes-dashboard`) |
 | `VITE_BACKEND_URL` | Where Vite proxies `/ws` and `/api` (default `http://localhost:3000`) |
 
 Missing `DEPLOY_USER` or `DEPLOY_HOST` causes the script to exit immediately
@@ -118,8 +118,8 @@ startup.
 
 | Variable                           | Purpose                                                                  |
 |------------------------------------|--------------------------------------------------------------------------|
-| `SPARK_DASHBOARD_PROVIDER_API_KEY` | Fallback API key for auth-gated engines. Forwarded to the remote backend. |
-| `SPARK_DASHBOARD_SIMULATE_GPUS`    | Append N fictive GPUs with simulated data for multi-GPU UI testing (see below). |
+| `AIEYES_DASHBOARD_PROVIDER_API_KEY` | Fallback API key for auth-gated engines. Forwarded to the remote backend. |
+| `AIEYES_DASHBOARD_SIMULATE_GPUS`    | Append N fictive GPUs with simulated data for multi-GPU UI testing (see below). |
 
 ### Testing against an auth-gated vLLM
 
@@ -130,12 +130,12 @@ the fix in the dev loop:
 1. Add the key to your repo-root `.env`:
 
    ```bash
-   SPARK_DASHBOARD_PROVIDER_API_KEY=your-vllm-api-key
+   AIEYES_DASHBOARD_PROVIDER_API_KEY=your-vllm-api-key
    ```
 
 2. Restart `./dev/dev.sh`. On backend start you'll see
-   `==> Forwarding SPARK_DASHBOARD_PROVIDER_API_KEY to backend`.
-3. In the streamed remote log (`/tmp/spark-dashboard.log`) and the vLLM
+   `==> Forwarding AIEYES_DASHBOARD_PROVIDER_API_KEY to backend`.
+3. In the streamed remote log (`/tmp/aieyes-dashboard.log`) and the vLLM
    container log, confirm `/v1/models` now returns `200` once, then is **not**
    hit again every second — it is cached and re-resolved only on engine
    restart or every 10 minutes. Without a key the dashboard falls back to the
@@ -153,7 +153,7 @@ the page's GPU selection, per-GPU event overlays) can't be exercised
 against real hardware. Add to your repo-root `.env`:
 
 ```bash
-SPARK_DASHBOARD_SIMULATE_GPUS=1
+AIEYES_DASHBOARD_SIMULATE_GPUS=1
 ```
 
 The backend then appends that many fictive GPUs after the real NVML devices,

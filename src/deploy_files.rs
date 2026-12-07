@@ -14,7 +14,7 @@
 
 use crate::DEFAULT_STATE_DIR;
 
-pub const UNIT: &str = include_str!("../deploy/host/systemd/spark-dashboard.service");
+pub const UNIT: &str = include_str!("../deploy/host/systemd/aieyes-dashboard.service");
 const DOCKERFILE: &str = include_str!("../deploy/docker/Dockerfile");
 const COMPOSE: &str = include_str!("../deploy/docker/docker-compose.yml");
 
@@ -67,10 +67,10 @@ mod tests {
     fn compose_mounts_the_state_volume_where_the_container_looks_for_it() {
         // One variable feeds both the mount point and the app, so an operator
         // who overrides it cannot leave the two pointing at different paths.
-        let path = format!("${{SPARK_DASHBOARD_STATE_DIR:-{DEFAULT_STATE_DIR}}}");
+        let path = format!("${{AIEYES_DASHBOARD_STATE_DIR:-{DEFAULT_STATE_DIR}}}");
         for expected in [
-            format!("- spark-dashboard-state:{path}"),
-            format!("- SPARK_DASHBOARD_STATE_DIR={path}"),
+            format!("- aieyes-dashboard-state:{path}"),
+            format!("- AIEYES_DASHBOARD_STATE_DIR={path}"),
         ] {
             assert!(
                 COMPOSE.lines().any(|line| line.trim() == expected),
@@ -82,12 +82,12 @@ mod tests {
     #[test]
     fn the_state_volume_keeps_its_name_across_projects() {
         // Without an explicit `name:`, Compose prefixes the project name and the
-        // volume becomes `docker_spark-dashboard-state` — which every
+        // volume becomes `docker_aieyes-dashboard-state` — which every
         // `docker volume` command in the docs would miss.
         assert!(
             COMPOSE
                 .lines()
-                .any(|l| l.trim() == "name: spark-dashboard-state"),
+                .any(|l| l.trim() == "name: aieyes-dashboard-state"),
             "the state volume should pin its own name"
         );
     }

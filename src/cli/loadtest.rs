@@ -1,4 +1,4 @@
-//! `spark-dashboard loadtest`: many concurrent streaming clients against one
+//! `aieyes-dashboard loadtest`: many concurrent streaming clients against one
 //! engine URL, measuring time to first token and total time per request.
 //!
 //! Run it once against the engine directly and once through the session
@@ -43,7 +43,7 @@ pub struct LoadtestArgs {
     #[arg(long, default_value = "Write one sentence about the sea.")]
     pub prompt: String,
     /// Bearer token to send, for an engine started with an API key.
-    #[arg(long, env = "SPARK_DASHBOARD_LOADTEST_API_KEY")]
+    #[arg(long, env = "AIEYES_DASHBOARD_LOADTEST_API_KEY")]
     pub api_key: Option<String>,
 }
 

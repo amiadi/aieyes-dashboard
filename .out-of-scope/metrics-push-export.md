@@ -1,6 +1,6 @@
 # Pushing Metrics to an External Sink
 
-spark-dashboard does not push its data to another system. There is no Splunk
+aieyes-dashboard does not push its data to another system. There is no Splunk
 HEC exporter in the backend, and no other built-in exporter that sends metrics,
 GPU events or engine logs to an endpoint off the host.
 

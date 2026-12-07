@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useLatencyMode } from '@/hooks/useLatencyMode'
 
-const STORAGE_KEY = 'spark-dashboard:latency-mode'
+const STORAGE_KEY = 'aieyes-dashboard:latency-mode'
 
 beforeEach(() => {
   // Storage is where the setting lives, so clearing it is a full reset.

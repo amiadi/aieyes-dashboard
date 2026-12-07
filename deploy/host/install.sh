@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Source-build installer for spark-dashboard.
+# Source-build installer for aieyes-dashboard.
 #
 # Run from the root of a cloned repository on the target Linux host as your
 # normal user — do NOT prefix with `sudo`. The script builds the frontend and
@@ -10,7 +10,7 @@
 #   ./deploy/host/install.sh --no-service # build + install binary only
 #   ./deploy/host/install.sh --uninstall  # remove service + binary
 #
-# Primary install path is `cargo install spark-dashboard`. Use this script when
+# Primary install path is `cargo install aieyes-dashboard`. Use this script when
 # you want to install from a local checkout (air-gapped, auditing, or
 # development installs of unreleased code).
 
@@ -29,7 +29,7 @@ Options:
   --prefix PATH   Install prefix (default: /usr/local)
   --no-service    Build and install the binary only; skip systemd wiring
   --uninstall     Remove the service and binary
-  --purge         With --uninstall, also remove /etc/spark-dashboard
+  --purge         With --uninstall, also remove /etc/aieyes-dashboard
   -h, --help      Show this help
 EOF
 }
@@ -106,7 +106,7 @@ preflight() {
 uninstall() {
     refuse_root
     preflight
-    local bin="${PREFIX}/bin/spark-dashboard"
+    local bin="${PREFIX}/bin/aieyes-dashboard"
     if [[ -x "$bin" ]]; then
         local purge_args=()
         if [[ $PURGE -eq 1 ]]; then
@@ -115,7 +115,7 @@ uninstall() {
         # The binary self-escalates to sudo for the uninstall operation.
         "$bin" service uninstall "${purge_args[@]}"
     else
-        echo "spark-dashboard is not installed at $bin — nothing to do"
+        echo "aieyes-dashboard is not installed at $bin — nothing to do"
     fi
 }
 
@@ -132,15 +132,15 @@ install_from_source() {
     echo "==> Building release binary"
     (cd "$PROJECT_ROOT" && cargo build --release --locked)
 
-    local built="${PROJECT_ROOT}/target/release/spark-dashboard"
+    local built="${PROJECT_ROOT}/target/release/aieyes-dashboard"
     if [[ ! -x "$built" ]]; then
         echo "error: expected binary at $built but it is missing" >&2
         exit 1
     fi
 
     if [[ $NO_SERVICE -eq 1 ]]; then
-        echo "==> Installing binary to ${PREFIX}/bin/spark-dashboard (no service)"
-        sudo install -D -m 0755 "$built" "${PREFIX}/bin/spark-dashboard"
+        echo "==> Installing binary to ${PREFIX}/bin/aieyes-dashboard (no service)"
+        sudo install -D -m 0755 "$built" "${PREFIX}/bin/aieyes-dashboard"
         echo "done"
         return
     fi

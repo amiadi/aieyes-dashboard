@@ -137,7 +137,7 @@ jobs:
           # systemd-analyze exits non-zero on validation errors but can spit
           # warnings about missing users at lint time — we care about syntax.
           sudo apt-get update -qq && sudo apt-get install -y systemd
-          systemd-analyze verify deploy/host/systemd/spark-dashboard.service || \
+          systemd-analyze verify deploy/host/systemd/aieyes-dashboard.service || \
             echo "(warnings above are OK on a CI host without the service user)"
 
   docker:
@@ -169,7 +169,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           push: false
           load: ${{ matrix.arch == 'amd64' }}
-          tags: spark-dashboard:ci-${{ matrix.arch }}
+          tags: aieyes-dashboard:ci-${{ matrix.arch }}
           cache-from: type=gha,scope=docker-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=docker-${{ matrix.arch }}
 
@@ -181,7 +181,7 @@ jobs:
         if: matrix.arch == 'amd64'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: spark-dashboard:ci-amd64
+          image-ref: aieyes-dashboard:ci-amd64
           scan-type: image
           vuln-type: os,library
           severity: HIGH,CRITICAL

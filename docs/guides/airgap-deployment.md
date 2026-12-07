@@ -25,19 +25,19 @@ git clone <your repository> && cd aieyes-dashboard
 
 Build on the same Linux distribution release as the servers, or an older
 one: the binary uses the system glibc. The result is
-`dist/spark-dashboard-airgap-<version>-<arch>.tar.gz` and its `.sha256`.
+`dist/aieyes-dashboard-airgap-<version>-<arch>.tar.gz` and its `.sha256`.
 
-**Check:** the script ends by printing `spark-dashboard <version>`.
+**Check:** the script ends by printing `aieyes-dashboard <version>`.
 
 ## 2. Bring it in and unpack (every target machine)
 
 Transfer both files by your approved process, then:
 
 ```bash
-sha256sum -c spark-dashboard-airgap-*.tar.gz.sha256
-tar xzf spark-dashboard-airgap-*.tar.gz && cd spark-dashboard-airgap-*/
+sha256sum -c aieyes-dashboard-airgap-*.tar.gz.sha256
+tar xzf aieyes-dashboard-airgap-*.tar.gz && cd aieyes-dashboard-airgap-*/
 sha256sum -c SHA256SUMS
-./spark-dashboard --version
+./aieyes-dashboard --version
 ```
 
 **Check:** every line says `OK`, and the version prints.
@@ -49,29 +49,29 @@ GPUs through the NVIDIA driver and finds the engine containers through
 `/var/run/docker.sock`.
 
 ```bash
-sudo ./spark-dashboard service install
-sudoedit /etc/spark-dashboard/config.env
+sudo ./aieyes-dashboard service install
+sudoedit /etc/aieyes-dashboard/config.env
 ```
 
 In `config.env` on the H200 host:
 
 ```bash
-SPARK_DASHBOARD_OFFLINE=1
-SPARK_DASHBOARD_PROXY=0.0.0.0:8001=http://127.0.0.1:8000
+AIEYES_DASHBOARD_OFFLINE=1
+AIEYES_DASHBOARD_PROXY=0.0.0.0:8001=http://127.0.0.1:8000
 ```
 
 and on the RTX 6000 Ada host:
 
 ```bash
-SPARK_DASHBOARD_OFFLINE=1
-SPARK_DASHBOARD_PROXY=0.0.0.0:11435=http://127.0.0.1:11434
+AIEYES_DASHBOARD_OFFLINE=1
+AIEYES_DASHBOARD_PROXY=0.0.0.0:11435=http://127.0.0.1:11434
 ```
 
 A host running both engines lists both pairs, comma-separated. Then:
 
 ```bash
-sudo systemctl restart spark-dashboard
-journalctl -u spark-dashboard -n 30 --no-pager
+sudo systemctl restart aieyes-dashboard
+journalctl -u aieyes-dashboard -n 30 --no-pager
 ```
 
 **Check, on each host:**
@@ -87,8 +87,8 @@ GPU panels move and each engine container appears.
 
 If the engines are not found: the service user must be in the `docker` group
 (the installer adds it when the group exists — restart after adding it by
-hand), or name them explicitly with `SPARK_DASHBOARD_ENGINE` /
-`SPARK_DASHBOARD_ENGINE_URL`.
+hand), or name them explicitly with `AIEYES_DASHBOARD_ENGINE` /
+`AIEYES_DASHBOARD_ENGINE_URL`.
 
 For exact token counts on vLLM's OpenAI API, add
 `--enable-force-include-usage` to the vLLM container's command. Ollama's
@@ -99,10 +99,10 @@ counts are always exact.
 With a `--with-docker` bundle:
 
 ```bash
-docker load < spark-dashboard-image-*.tar.gz
-SPARK_DASHBOARD_IMAGE=spark-dashboard:<version> \
-SPARK_DASHBOARD_OFFLINE=1 \
-SPARK_DASHBOARD_PROXY=0.0.0.0:11435=http://127.0.0.1:11434 \
+docker load < aieyes-dashboard-image-*.tar.gz
+AIEYES_DASHBOARD_IMAGE=aieyes-dashboard:<version> \
+AIEYES_DASHBOARD_OFFLINE=1 \
+AIEYES_DASHBOARD_PROXY=0.0.0.0:11435=http://127.0.0.1:11434 \
 DOCKER_GID=$(getent group docker | cut -d: -f3) \
 docker compose -f docker-compose.yml up -d --no-build
 ```
@@ -115,9 +115,9 @@ reaches the published engine ports. Same checks as above.
 Same install on the hub machine, with this `config.env`:
 
 ```bash
-SPARK_DASHBOARD_OFFLINE=1
-SPARK_DASHBOARD_HUB=1
-SPARK_DASHBOARD_HUB_HOSTS=H200=http://10.0.0.5:3000,A6000=http://10.0.0.6:3000
+AIEYES_DASHBOARD_OFFLINE=1
+AIEYES_DASHBOARD_HUB=1
+AIEYES_DASHBOARD_HUB_HOSTS=H200=http://10.0.0.5:3000,A6000=http://10.0.0.6:3000
 ```
 
 The hub may also be one of the GPU hosts: add these lines to that host's
@@ -158,13 +158,13 @@ that the proxy is fit for the production load.
 ## Upgrade and removal
 
 Upgrade: build a new bundle, then on each host
-`sudo ./spark-dashboard service install` from the new bundle and
-`sudo systemctl restart spark-dashboard`. The configuration in
-`/etc/spark-dashboard/config.env` and the state in `/var/lib/spark-dashboard`
+`sudo ./aieyes-dashboard service install` from the new bundle and
+`sudo systemctl restart aieyes-dashboard`. The configuration in
+`/etc/aieyes-dashboard/config.env` and the state in `/var/lib/aieyes-dashboard`
 (dashboard layout, retained totals, the hub's host list) are kept.
 
-Remove: `sudo spark-dashboard service uninstall` (add `--purge` to delete
-`/etc/spark-dashboard` too).
+Remove: `sudo aieyes-dashboard service uninstall` (add `--purge` to delete
+`/etc/aieyes-dashboard` too).
 
 ## Troubleshooting
 
@@ -174,7 +174,7 @@ Remove: `sudo spark-dashboard service uninstall` (add `--purge` to delete
 | Hub card **No data** (stale) | Agent overloaded or paused; its journal |
 | No GPU panels | `nvidia-smi` on the host; the journal's NVML line |
 | Engine missing | `docker ps`; service user in `docker` group |
-| Sessions panel says no proxy | `SPARK_DASHBOARD_PROXY` in the config; journal for `Session proxy listening` |
-| Clients get `502` from the proxy | Upstream URL in `SPARK_DASHBOARD_PROXY`; is the engine up on that port? |
+| Sessions panel says no proxy | `AIEYES_DASHBOARD_PROXY` in the config; journal for `Session proxy listening` |
+| Clients get `502` from the proxy | Upstream URL in `AIEYES_DASHBOARD_PROXY`; is the engine up on that port? |
 | Token figures marked `*` | vLLM without `--enable-force-include-usage` — counts are estimated |
-| Page waits on fonts or avatars | `SPARK_DASHBOARD_OFFLINE=1` missing on that host |
+| Page waits on fonts or avatars | `AIEYES_DASHBOARD_OFFLINE=1` missing on that host |

@@ -1,4 +1,4 @@
-// Records the README demo against a running `spark-dashboard --demo`.
+// Records the README demo against a running `aieyes-dashboard --demo`.
 //
 // Driven by dev/record-demo.sh, which builds and starts the server, then turns
 // the frames this writes into the GIF and MP4. Run on its own it needs a demo

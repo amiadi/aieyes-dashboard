@@ -1,4 +1,4 @@
-//! `spark-dashboard mock-engine`: a stand-in inference engine for testing the
+//! `aieyes-dashboard mock-engine`: a stand-in inference engine for testing the
 //! session proxy where no GPU or model is at hand.
 //!
 //! It speaks enough of Ollama's API and of the OpenAI-compatible API (the one

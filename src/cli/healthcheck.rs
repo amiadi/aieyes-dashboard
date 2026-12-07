@@ -2,7 +2,7 @@
 //!
 //! The runtime container is distroless (no shell, no `wget`), so the image
 //! `HEALTHCHECK` cannot shell out to an HTTP client. Instead it execs the binary
-//! itself: `spark-dashboard healthcheck` probes the local `/healthz` endpoint and
+//! itself: `aieyes-dashboard healthcheck` probes the local `/healthz` endpoint and
 //! maps the result to a process exit code Docker can read.
 
 use std::process::ExitCode;
@@ -10,7 +10,7 @@ use std::process::ExitCode;
 /// Probe the local `/healthz` endpoint over loopback.
 ///
 /// Returns `true` iff the server answers with a success status. The probe always
-/// targets `127.0.0.1` regardless of `SPARK_DASHBOARD_BIND`: liveness is checked
+/// targets `127.0.0.1` regardless of `AIEYES_DASHBOARD_BIND`: liveness is checked
 /// from inside the container, so the bind address is irrelevant.
 pub async fn probe(port: u16) -> bool {
     let url = format!("http://127.0.0.1:{port}/healthz");

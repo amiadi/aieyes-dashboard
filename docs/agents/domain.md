@@ -11,7 +11,7 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 
 ## File structure
 
-This is a **single-context** repo — one product (the DGX Spark dashboard) with one shared domain across the Rust backend (`src/`) and the frontend (`frontend/`). The metrics contract spans both sides.
+This is a **single-context** repo — one product (the DGX AIEyes dashboard) with one shared domain across the Rust backend (`src/`) and the frontend (`frontend/`). The metrics contract spans both sides.
 
 ```
 /

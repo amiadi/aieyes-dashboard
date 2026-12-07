@@ -6,9 +6,9 @@
 # host.docker.internal. pid:host is inherited from the base file, so
 # container-based engine discovery via the Docker socket still works.
 services:
-  spark-dashboard:
+  aieyes-dashboard:
     network_mode: bridge
     ports:
-      - "${SPARK_DASHBOARD_PORT:-3000}:${SPARK_DASHBOARD_PORT:-3000}"
+      - "${AIEYES_DASHBOARD_PORT:-3000}:${AIEYES_DASHBOARD_PORT:-3000}"
     extra_hosts:
       - "host.docker.internal:host-gateway"

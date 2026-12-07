@@ -1,7 +1,7 @@
 # Multi-engine vLLM test rig
 
 Three-instance vLLM setup, fronted by an OpenResty reverse proxy on
-port 8000, for validating the spark-dashboard multi-engine view.
+port 8000, for validating the aieyes-dashboard multi-engine view.
 Designed for the NVIDIA DGX Spark (128 GB unified LPDDR5x,
 GB10 Grace-Blackwell) but runs on any CUDA host with ≥ 48 GB GPU-visible
 memory.
@@ -175,7 +175,7 @@ override).
 
 ## Verifying the dashboard picks them up
 
-With `spark-dashboard` running (via `systemctl start spark-dashboard` or
+With `aieyes-dashboard` running (via `systemctl start aieyes-dashboard` or
 the dev loop in `dev/dev.sh`), open the dashboard and:
 
 1. The **Global** tab should be selected by default and show
@@ -213,20 +213,20 @@ required KV cache) or drop `--gpu-memory-utilization` a notch.
 
 Two likely causes:
 
-1. **`spark-dashboard` isn't in the `docker` group yet.** The service
+1. **`aieyes-dashboard` isn't in the `docker` group yet.** The service
    installer adds it (`usermod -aG docker`) if the group exists,
    but if you installed Docker *after* the dashboard, you need to re-apply:
 
    ```bash
-   sudo usermod -aG docker spark-dashboard
-   sudo systemctl restart spark-dashboard
-   journalctl -u spark-dashboard -n 50 | grep -i docker
+   sudo usermod -aG docker aieyes-dashboard
+   sudo systemctl restart aieyes-dashboard
+   journalctl -u aieyes-dashboard -n 50 | grep -i docker
    ```
 
    You should see `Detected engine: vLLM at http://localhost:8000` within
    ~5 seconds. If you instead see `Docker detection unavailable …` the
    group change didn't take effect — confirm with
-   `sudo -u spark-dashboard id` and check for `docker`.
+   `sudo -u aieyes-dashboard id` and check for `docker`.
 
 2. **Rootless Docker.** `/var/run/docker.sock` doesn't exist; the socket
    lives at `~/.docker/run/docker.sock` or `/run/user/<uid>/docker.sock`.

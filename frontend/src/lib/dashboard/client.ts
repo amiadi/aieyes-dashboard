@@ -22,7 +22,7 @@ import { serializeDashboardDocument, type DashboardDocument } from './schema'
 export const CONFIGURATION_URL = '/api/dashboard'
 
 /** Set on every configuration response: whether storage can be written at all. */
-export const READ_ONLY_HEADER = 'x-spark-dashboard-read-only'
+export const READ_ONLY_HEADER = 'x-aieyes-dashboard-read-only'
 
 /** What the server had when asked. */
 export type StoredConfiguration =

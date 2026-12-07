@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { DEFAULT_SLO, type SloThresholds } from '@/lib/slo'
 
-const STORAGE_PREFIX = 'spark-dashboard:slo'
+const STORAGE_PREFIX = 'aieyes-dashboard:slo'
 
 /**
  * Build the localStorage key for an engine+model pair. Returns `null` when

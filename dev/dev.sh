@@ -42,7 +42,7 @@ fi
 # one-line deprecation note, so existing .env files keep working.
 : "${DEPLOY_USER:=${SPARK_USER:-}}"
 : "${DEPLOY_HOST:=${SPARK_HOST:-}}"
-: "${DEPLOY_DIR:=${SPARK_DIR:-spark-dashboard}}"
+: "${DEPLOY_DIR:=${SPARK_DIR:-aieyes-dashboard}}"
 if [ -n "${SPARK_USER:-}${SPARK_HOST:-}${SPARK_DIR:-}" ]; then
     echo "note: SPARK_USER/SPARK_HOST/SPARK_DIR are deprecated — rename to DEPLOY_* in .env (old names still work for now)" >&2
 fi
@@ -67,7 +67,7 @@ cleanup() {
     for pid in "${PIDS[@]}"; do
         kill "$pid" 2>/dev/null || true
     done
-    ssh "${REMOTE}" "pkill -f '[t]arget/release/spark-dashboard' || true" 2>/dev/null || true
+    ssh "${REMOTE}" "pkill -f '[t]arget/release/aieyes-dashboard' || true" 2>/dev/null || true
     wait 2>/dev/null || true
     echo "Done."
 }
@@ -103,25 +103,25 @@ sync_backend() {
 # --- Build and (re)start backend on remote host ---
 rebuild_backend() {
     echo "==> Building on ${REMOTE}..."
-    ssh "${REMOTE}" "${REMOTE_ENV} pkill -f '[t]arget/release/spark-dashboard' || true"
+    ssh "${REMOTE}" "${REMOTE_ENV} pkill -f '[t]arget/release/aieyes-dashboard' || true"
     if ssh "${REMOTE}" "${REMOTE_ENV} cd ${DEPLOY_DIR} && cargo build --release"; then
         echo "==> Starting backend..."
         # Forward operator env from the local .env into the remote launch.
-        # SPARK_DASHBOARD_PROVIDER_API_KEY unlocks auth-gated /v1/models on
+        # AIEYES_DASHBOARD_PROVIDER_API_KEY unlocks auth-gated /v1/models on
         # auto-detected engines (the binary reads it via clap `env=`).
         # printf %q escapes the value for safe re-parsing by the remote shell.
         backend_env=""
-        if [ -n "${SPARK_DASHBOARD_PROVIDER_API_KEY:-}" ]; then
-            backend_env="SPARK_DASHBOARD_PROVIDER_API_KEY=$(printf %q "${SPARK_DASHBOARD_PROVIDER_API_KEY}") "
-            echo "==> Forwarding SPARK_DASHBOARD_PROVIDER_API_KEY to backend"
+        if [ -n "${AIEYES_DASHBOARD_PROVIDER_API_KEY:-}" ]; then
+            backend_env="AIEYES_DASHBOARD_PROVIDER_API_KEY=$(printf %q "${AIEYES_DASHBOARD_PROVIDER_API_KEY}") "
+            echo "==> Forwarding AIEYES_DASHBOARD_PROVIDER_API_KEY to backend"
         fi
-        # SPARK_DASHBOARD_SIMULATE_GPUS appends fictive GPUs for multi-GPU UI
+        # AIEYES_DASHBOARD_SIMULATE_GPUS appends fictive GPUs for multi-GPU UI
         # testing on the single-GPU Spark (the binary reads it via clap `env=`).
-        if [ -n "${SPARK_DASHBOARD_SIMULATE_GPUS:-}" ]; then
-            backend_env="${backend_env}SPARK_DASHBOARD_SIMULATE_GPUS=$(printf %q "${SPARK_DASHBOARD_SIMULATE_GPUS}") "
-            echo "==> Forwarding SPARK_DASHBOARD_SIMULATE_GPUS to backend"
+        if [ -n "${AIEYES_DASHBOARD_SIMULATE_GPUS:-}" ]; then
+            backend_env="${backend_env}AIEYES_DASHBOARD_SIMULATE_GPUS=$(printf %q "${AIEYES_DASHBOARD_SIMULATE_GPUS}") "
+            echo "==> Forwarding AIEYES_DASHBOARD_SIMULATE_GPUS to backend"
         fi
-        ssh "${REMOTE}" "cd ${DEPLOY_DIR} && > /tmp/spark-dashboard.log && (nohup env ${backend_env}./target/release/spark-dashboard >> /tmp/spark-dashboard.log 2>&1 < /dev/null &) &"
+        ssh "${REMOTE}" "cd ${DEPLOY_DIR} && > /tmp/aieyes-dashboard.log && (nohup env ${backend_env}./target/release/aieyes-dashboard >> /tmp/aieyes-dashboard.log 2>&1 < /dev/null &) &"
         echo "==> Backend running"
     else
         echo "!!! Backend build failed"
@@ -218,7 +218,7 @@ sync_backend
 rebuild_backend
 
 # 2. Stream backend logs
-ssh "${REMOTE}" "tail -n0 -f /tmp/spark-dashboard.log" 2>/dev/null &
+ssh "${REMOTE}" "tail -n0 -f /tmp/aieyes-dashboard.log" 2>/dev/null &
 PIDS+=($!)
 
 # 3. Start Vite dev server

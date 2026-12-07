@@ -1,4 +1,4 @@
-# spark-dashboard — Claude project rules
+# aieyes-dashboard — Claude project rules
 
 Project-specific. Global rules in `~/.claude/rules/` still apply.
 

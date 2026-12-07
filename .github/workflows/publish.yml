@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Tag to publish (e.g. spark-dashboard-v0.2.0)"
+        description: "Tag to publish (e.g. aieyes-dashboard-v0.2.0)"
         required: true
         type: string
 

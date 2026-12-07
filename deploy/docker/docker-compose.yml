@@ -1,4 +1,4 @@
-# spark-dashboard — containerized deployment.
+# aieyes-dashboard — containerized deployment.
 #
 # Defaults to host networking so the dashboard can discover vLLM/engine
 # processes and containers running on the host network. For an isolated bridge
@@ -12,15 +12,15 @@
 # `cd deploy/docker`). The build context is the repo root (`../..`) because the
 # Dockerfile copies src/, frontend/, Cargo.*, and deploy/host/.
 services:
-  spark-dashboard:
-    image: ${SPARK_DASHBOARD_IMAGE:-ghcr.io/niklasfrick/spark-dashboard:latest}
+  aieyes-dashboard:
+    image: ${AIEYES_DASHBOARD_IMAGE:-ghcr.io/amiadi/aieyes-dashboard:latest}
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile
       args:
         VCS_REF: ${VCS_REF:-}
         VERSION: ${VERSION:-}
-    container_name: spark-dashboard
+    container_name: aieyes-dashboard
 
     # Host network: required to reach engines bound to the host (e.g. vLLM via
     # sparkrun) and for process-based discovery. See the bridge override to opt
@@ -45,44 +45,44 @@ services:
     # (find it with: getent group docker | cut -d: -f3). Defaults to 999.
 
     # Saved dashboards, on a named volume so they outlive the container. Mount
-    # point and SPARK_DASHBOARD_STATE_DIR below read the same variable so they
+    # point and AIEYES_DASHBOARD_STATE_DIR below read the same variable so they
     # cannot drift apart. See docker.md, "Saved dashboards", for why the image
     # has to pre-create the directory.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - spark-dashboard-state:${SPARK_DASHBOARD_STATE_DIR:-/var/lib/spark-dashboard}
+      - aieyes-dashboard-state:${AIEYES_DASHBOARD_STATE_DIR:-/var/lib/aieyes-dashboard}
     group_add:
       - "${DOCKER_GID:-999}"
 
     environment:
-      - SPARK_DASHBOARD_PORT=${SPARK_DASHBOARD_PORT:-3000}
-      - SPARK_DASHBOARD_BIND=${SPARK_DASHBOARD_BIND:-0.0.0.0}
-      - SPARK_DASHBOARD_POLL_INTERVAL=${SPARK_DASHBOARD_POLL_INTERVAL:-1000}
-      - SPARK_DASHBOARD_STATE_DIR=${SPARK_DASHBOARD_STATE_DIR:-/var/lib/spark-dashboard}
-      - SPARK_DASHBOARD_GPU_INDEX
-      - SPARK_DASHBOARD_SIMULATE_GPUS=${SPARK_DASHBOARD_SIMULATE_GPUS:-0}
-      - SPARK_DASHBOARD_PROVIDER_API_KEY=${SPARK_DASHBOARD_PROVIDER_API_KEY:-}
+      - AIEYES_DASHBOARD_PORT=${AIEYES_DASHBOARD_PORT:-3000}
+      - AIEYES_DASHBOARD_BIND=${AIEYES_DASHBOARD_BIND:-0.0.0.0}
+      - AIEYES_DASHBOARD_POLL_INTERVAL=${AIEYES_DASHBOARD_POLL_INTERVAL:-1000}
+      - AIEYES_DASHBOARD_STATE_DIR=${AIEYES_DASHBOARD_STATE_DIR:-/var/lib/aieyes-dashboard}
+      - AIEYES_DASHBOARD_GPU_INDEX
+      - AIEYES_DASHBOARD_SIMULATE_GPUS=${AIEYES_DASHBOARD_SIMULATE_GPUS:-0}
+      - AIEYES_DASHBOARD_PROVIDER_API_KEY=${AIEYES_DASHBOARD_PROVIDER_API_KEY:-}
       # Manual engine endpoints. Bare names (no `=`) so the variable reaches the
-      # container only when set in .env: an empty SPARK_DASHBOARD_ENGINE would
+      # container only when set in .env: an empty AIEYES_DASHBOARD_ENGINE would
       # parse as one engine of type "" and log an "Unknown engine type" warning.
       # ENGINE and ENGINE_URL are comma-separated and paired by position;
       # ENGINE_API_KEY pairs with ENGINE_URL by position and works without ENGINE.
-      - SPARK_DASHBOARD_ENGINE
-      - SPARK_DASHBOARD_ENGINE_URL
-      - SPARK_DASHBOARD_ENGINE_API_KEY
+      - AIEYES_DASHBOARD_ENGINE
+      - AIEYES_DASHBOARD_ENGINE_URL
+      - AIEYES_DASHBOARD_ENGINE_API_KEY
       # Opt-in log viewer (/ws/logs). Off by default: the endpoint is
       # unauthenticated and engine logs can contain prompts — see the README's
       # "Log viewer" section before enabling.
-      - SPARK_DASHBOARD_ENABLE_LOG_VIEWER=${SPARK_DASHBOARD_ENABLE_LOG_VIEWER:-0}
+      - AIEYES_DASHBOARD_ENABLE_LOG_VIEWER=${AIEYES_DASHBOARD_ENABLE_LOG_VIEWER:-0}
       # Air-gapped networks: no Hugging Face lookups.
-      - SPARK_DASHBOARD_OFFLINE=${SPARK_DASHBOARD_OFFLINE:-0}
+      - AIEYES_DASHBOARD_OFFLINE=${AIEYES_DASHBOARD_OFFLINE:-0}
       # Session proxy: LISTEN=UPSTREAM pairs, comma-separated. Host networking
       # (above) lets it listen on the host and reach published engine ports.
-      - SPARK_DASHBOARD_PROXY
-      - SPARK_DASHBOARD_PROXY_TRUST_FORWARDED=${SPARK_DASHBOARD_PROXY_TRUST_FORWARDED:-0}
+      - AIEYES_DASHBOARD_PROXY
+      - AIEYES_DASHBOARD_PROXY_TRUST_FORWARDED=${AIEYES_DASHBOARD_PROXY_TRUST_FORWARDED:-0}
       # Hub mode: watch other hosts' agents.
-      - SPARK_DASHBOARD_HUB=${SPARK_DASHBOARD_HUB:-0}
-      - SPARK_DASHBOARD_HUB_HOSTS
+      - AIEYES_DASHBOARD_HUB=${AIEYES_DASHBOARD_HUB:-0}
+      - AIEYES_DASHBOARD_HUB_HOSTS
       - RUST_LOG=${RUST_LOG:-info}
 
     restart: unless-stopped
@@ -90,7 +90,7 @@ services:
 volumes:
   # Removed only by an explicit `docker compose down -v` — a plain `down` keeps
   # the saved dashboards. `name:` pins the volume as-written: without it Compose
-  # prefixes the project name (`docker_spark-dashboard-state`, after this file's
+  # prefixes the project name (`docker_aieyes-dashboard-state`, after this file's
   # directory), which every documented `docker volume` command would then miss.
-  spark-dashboard-state:
-    name: spark-dashboard-state
+  aieyes-dashboard-state:
+    name: aieyes-dashboard-state

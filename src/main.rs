@@ -24,15 +24,15 @@ use tokio::sync::{broadcast, RwLock};
 ///
 /// Both deployments are arranged to hand the service exactly this path, so the
 /// binary needs no deployment-specific default: the systemd unit's
-/// `StateDirectory=spark-dashboard` grant resolves here, and the container image
+/// `StateDirectory=aieyes-dashboard` grant resolves here, and the container image
 /// creates it owned by its non-root user for a named volume to be mounted over.
 /// `src/deploy_files.rs` holds the tests that keep those files and this constant
 /// in agreement.
-const DEFAULT_STATE_DIR: &str = "/var/lib/spark-dashboard";
+const DEFAULT_STATE_DIR: &str = "/var/lib/aieyes-dashboard";
 
-/// Spark Dashboard — Real-time hardware and LLM monitoring for Linux hosts with NVIDIA GPUs.
+/// AIEyes Dashboard — Real-time hardware and LLM monitoring for Linux hosts with NVIDIA GPUs.
 #[derive(Parser, Debug)]
-#[command(name = "spark-dashboard", version, about)]
+#[command(name = "aieyes-dashboard", version, about)]
 struct Cli {
     #[command(flatten)]
     run: RunArgs,
@@ -65,7 +65,7 @@ struct HealthcheckArgs {
     #[arg(
         short = 'p',
         long,
-        env = "SPARK_DASHBOARD_PORT",
+        env = "AIEYES_DASHBOARD_PORT",
         default_value_t = 3000
     )]
     port: u16,
@@ -77,7 +77,7 @@ struct RunArgs {
     #[arg(
         short = 'p',
         long,
-        env = "SPARK_DASHBOARD_PORT",
+        env = "AIEYES_DASHBOARD_PORT",
         default_value_t = 3000
     )]
     port: u16,
@@ -86,7 +86,7 @@ struct RunArgs {
     #[arg(
         short = 'b',
         long,
-        env = "SPARK_DASHBOARD_BIND",
+        env = "AIEYES_DASHBOARD_BIND",
         default_value = "0.0.0.0"
     )]
     bind: String,
@@ -94,7 +94,7 @@ struct RunArgs {
     /// Metrics polling interval in milliseconds
     #[arg(
         long,
-        env = "SPARK_DASHBOARD_POLL_INTERVAL",
+        env = "AIEYES_DASHBOARD_POLL_INTERVAL",
         default_value_t = 1000,
         // tokio::time::interval panics on a zero period.
         value_parser = clap::value_parser!(u64).range(1..)
@@ -110,7 +110,7 @@ struct RunArgs {
     #[arg(
         long,
         value_name = "DIR",
-        env = "SPARK_DASHBOARD_STATE_DIR",
+        env = "AIEYES_DASHBOARD_STATE_DIR",
         default_value = DEFAULT_STATE_DIR
     )]
     state_dir: String,
@@ -118,14 +118,14 @@ struct RunArgs {
     /// Optional NVML GPU index to monitor. By default, all available NVIDIA GPUs
     /// are monitored; set this to keep the dashboard focused on one device.
     /// Out-of-range values log a warning and fall back to empty GPU metrics.
-    #[arg(long, env = "SPARK_DASHBOARD_GPU_INDEX")]
+    #[arg(long, env = "AIEYES_DASHBOARD_GPU_INDEX")]
     gpu_index: Option<u32>,
 
     /// Number of fictive GPUs to append after the real ones (development aid).
     /// Each emits plausible oscillating metrics and occasional thermal events
     /// through the normal snapshot pipeline, so multi-GPU UI paths can be
     /// exercised on single-GPU (or GPU-less) hosts.
-    #[arg(long, env = "SPARK_DASHBOARD_SIMULATE_GPUS", default_value_t = 0)]
+    #[arg(long, env = "AIEYES_DASHBOARD_SIMULATE_GPUS", default_value_t = 0)]
     simulate_gpus: u32,
 
     /// Run on simulated data only, for demos and screenshots.
@@ -137,7 +137,7 @@ struct RunArgs {
     /// avatars of the demo models are still fetched.
     #[arg(
         long,
-        env = "SPARK_DASHBOARD_DEMO",
+        env = "AIEYES_DASHBOARD_DEMO",
         value_parser = clap::builder::BoolishValueParser::new(),
         num_args = 0..=1,
         default_value_t = false,
@@ -168,7 +168,7 @@ struct RunArgs {
     #[arg(
         long,
         value_name = "TYPE",
-        env = "SPARK_DASHBOARD_ENGINE",
+        env = "AIEYES_DASHBOARD_ENGINE",
         value_delimiter = ','
     )]
     engine: Vec<String>,
@@ -183,7 +183,7 @@ struct RunArgs {
     #[arg(
         long,
         value_name = "URL",
-        env = "SPARK_DASHBOARD_ENGINE_URL",
+        env = "AIEYES_DASHBOARD_ENGINE_URL",
         value_delimiter = ','
     )]
     engine_url: Vec<String>,
@@ -194,14 +194,14 @@ struct RunArgs {
     #[arg(
         long,
         value_name = "KEY",
-        env = "SPARK_DASHBOARD_ENGINE_API_KEY",
+        env = "AIEYES_DASHBOARD_ENGINE_API_KEY",
         value_delimiter = ','
     )]
     engine_api_key: Vec<String>,
 
     /// Fallback API key applied to any engine endpoint without an explicit
     /// --engine-api-key (also covers auto-detected engines).
-    #[arg(long, env = "SPARK_DASHBOARD_PROVIDER_API_KEY")]
+    #[arg(long, env = "AIEYES_DASHBOARD_PROVIDER_API_KEY")]
     provider_api_key: Option<String>,
 
     /// Run as a hub: watch other dashboard instances (agents) and serve all
@@ -211,7 +211,7 @@ struct RunArgs {
     /// directory, or named here with --hub-host. Implied by --hub-host.
     #[arg(
         long,
-        env = "SPARK_DASHBOARD_HUB",
+        env = "AIEYES_DASHBOARD_HUB",
         value_parser = clap::builder::BoolishValueParser::new(),
         num_args = 0..=1,
         default_value_t = false,
@@ -225,7 +225,7 @@ struct RunArgs {
     #[arg(
         long,
         value_name = "NAME=URL",
-        env = "SPARK_DASHBOARD_HUB_HOSTS",
+        env = "AIEYES_DASHBOARD_HUB_HOSTS",
         value_delimiter = ','
     )]
     hub_host: Vec<String>,
@@ -237,7 +237,7 @@ struct RunArgs {
     #[arg(
         long,
         value_name = "LISTEN=UPSTREAM",
-        env = "SPARK_DASHBOARD_PROXY",
+        env = "AIEYES_DASHBOARD_PROXY",
         value_delimiter = ','
     )]
     proxy: Vec<String>,
@@ -247,7 +247,7 @@ struct RunArgs {
     /// a client could otherwise claim any address.
     #[arg(
         long,
-        env = "SPARK_DASHBOARD_PROXY_TRUST_FORWARDED",
+        env = "AIEYES_DASHBOARD_PROXY_TRUST_FORWARDED",
         value_parser = clap::builder::BoolishValueParser::new(),
         num_args = 0..=1,
         default_value_t = false,
@@ -260,7 +260,7 @@ struct RunArgs {
     /// where every lookup would only time out. Models still show by name.
     #[arg(
         long,
-        env = "SPARK_DASHBOARD_OFFLINE",
+        env = "AIEYES_DASHBOARD_OFFLINE",
         value_parser = clap::builder::BoolishValueParser::new(),
         num_args = 0..=1,
         default_value_t = false,
@@ -269,13 +269,13 @@ struct RunArgs {
     offline: bool,
 
     /// Seconds without a request after which a session counts as idle.
-    #[arg(long, env = "SPARK_DASHBOARD_SESSION_IDLE_SECS", default_value_t = 60)]
+    #[arg(long, env = "AIEYES_DASHBOARD_SESSION_IDLE_SECS", default_value_t = 60)]
     session_idle_secs: u64,
 
     /// Seconds without a request after which a session is forgotten.
     #[arg(
         long,
-        env = "SPARK_DASHBOARD_SESSION_EXPIRE_SECS",
+        env = "AIEYES_DASHBOARD_SESSION_EXPIRE_SECS",
         default_value_t = 1800
     )]
     session_expire_secs: u64,
@@ -289,9 +289,9 @@ struct RunArgs {
     #[cfg(target_os = "linux")]
     #[arg(
         long,
-        env = "SPARK_DASHBOARD_ENABLE_LOG_VIEWER",
+        env = "AIEYES_DASHBOARD_ENABLE_LOG_VIEWER",
         // BoolishValueParser accepts 1/0, yes/no, on/off besides true/false,
-        // matching the =1 convention of the other SPARK_DASHBOARD_* env vars.
+        // matching the =1 convention of the other AIEYES_DASHBOARD_* env vars.
         value_parser = clap::builder::BoolishValueParser::new(),
         num_args = 0..=1,
         default_value_t = false,
@@ -483,7 +483,7 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
 
     let addr = format!("{}:{}", args.bind, args.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    tracing::info!("Spark Dashboard running at http://{}", addr);
+    tracing::info!("AIEyes Dashboard running at http://{}", addr);
 
     // A dead collector would leave /healthz green while /ws goes silent or
     // stale, so exit non-zero and let the service manager restart us.
@@ -593,12 +593,12 @@ mod tests {
     use std::sync::Mutex;
 
     /// Clap reads the environment on every parse, so any test in this module
-    /// could observe the SPARK_DASHBOARD_* variables another test set.
+    /// could observe the AIEYES_DASHBOARD_* variables another test set.
     /// Every test takes this lock; env-setting tests clean up before releasing.
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn parse(args: &[&str]) -> RunArgs {
-        Cli::try_parse_from(std::iter::once("spark-dashboard").chain(args.iter().copied()))
+        Cli::try_parse_from(std::iter::once("aieyes-dashboard").chain(args.iter().copied()))
             .expect("args should parse")
             .run
     }
@@ -669,12 +669,12 @@ mod tests {
     fn engine_env_vars_split_on_commas_and_pair_by_position() {
         with_env_vars(
             &[
-                ("SPARK_DASHBOARD_ENGINE", "vllm,vllm"),
+                ("AIEYES_DASHBOARD_ENGINE", "vllm,vllm"),
                 (
-                    "SPARK_DASHBOARD_ENGINE_URL",
+                    "AIEYES_DASHBOARD_ENGINE_URL",
                     "http://127.0.0.1:8000,http://127.0.0.1:8001",
                 ),
-                ("SPARK_DASHBOARD_ENGINE_API_KEY", "key-a,key-b"),
+                ("AIEYES_DASHBOARD_ENGINE_API_KEY", "key-a,key-b"),
             ],
             || {
                 let args = parse(&[]);
@@ -726,7 +726,7 @@ mod tests {
     #[test]
     fn poll_interval_rejects_zero() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        assert!(Cli::try_parse_from(["spark-dashboard", "--poll-interval", "0"]).is_err());
+        assert!(Cli::try_parse_from(["aieyes-dashboard", "--poll-interval", "0"]).is_err());
         assert_eq!(parse(&["--poll-interval", "1"]).poll_interval, 1);
     }
 
@@ -754,30 +754,36 @@ mod tests {
     #[test]
     fn state_dir_defaults_to_the_systemd_state_directory() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(parse(&[]).state_dir, "/var/lib/spark-dashboard");
+        assert_eq!(parse(&[]).state_dir, "/var/lib/aieyes-dashboard");
     }
 
     #[test]
     fn state_dir_reads_its_env_var() {
-        with_env_vars(&[("SPARK_DASHBOARD_STATE_DIR", "/srv/spark/state")], || {
-            assert_eq!(parse(&[]).state_dir, "/srv/spark/state");
-        });
+        with_env_vars(
+            &[("AIEYES_DASHBOARD_STATE_DIR", "/srv/spark/state")],
+            || {
+                assert_eq!(parse(&[]).state_dir, "/srv/spark/state");
+            },
+        );
     }
 
     #[test]
     fn state_dir_flag_takes_precedence_over_its_env_var() {
-        with_env_vars(&[("SPARK_DASHBOARD_STATE_DIR", "/srv/spark/state")], || {
-            let args = parse(&["--state-dir", "/tmp/override"]);
-            assert_eq!(args.state_dir, "/tmp/override");
-        });
+        with_env_vars(
+            &[("AIEYES_DASHBOARD_STATE_DIR", "/srv/spark/state")],
+            || {
+                let args = parse(&["--state-dir", "/tmp/override"]);
+                assert_eq!(args.state_dir, "/tmp/override");
+            },
+        );
     }
 
     #[test]
     fn engine_flags_take_precedence_over_env_vars() {
         with_env_vars(
             &[
-                ("SPARK_DASHBOARD_ENGINE", "vllm"),
-                ("SPARK_DASHBOARD_ENGINE_URL", "http://127.0.0.1:8000"),
+                ("AIEYES_DASHBOARD_ENGINE", "vllm"),
+                ("AIEYES_DASHBOARD_ENGINE_URL", "http://127.0.0.1:8000"),
             ],
             || {
                 let args = parse(&["--engine-url", "http://127.0.0.1:9000"]);
@@ -797,7 +803,7 @@ mod tests {
 
     #[test]
     fn demo_reads_its_env_var() {
-        with_env_vars(&[("SPARK_DASHBOARD_DEMO", "1")], || {
+        with_env_vars(&[("AIEYES_DASHBOARD_DEMO", "1")], || {
             assert!(parse(&[]).demo);
         });
     }

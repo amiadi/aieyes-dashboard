@@ -1,12 +1,12 @@
 # Cost Analysis & Third-Party Pricing Lookups
 
-spark-dashboard does not do cost accounting: no cloud-vs-on-prem cost
+aieyes-dashboard does not do cost accounting: no cloud-vs-on-prem cost
 comparison, no revenue/profit modeling, and no calls to third-party pricing
 APIs (e.g. OpenRouter) to fetch per-token model rates.
 
 ## Why this is out of scope
 
-**Scope/philosophy.** spark-dashboard is a live observability tool for a DGX
+**Scope/philosophy.** aieyes-dashboard is a live observability tool for a DGX
 Spark host: what the hardware and inference engines are doing right now, and —
 with persistent history — what they did over time. Cost analysis is a business
 *interpretation* layered on top of that telemetry, and revenue/profit modeling

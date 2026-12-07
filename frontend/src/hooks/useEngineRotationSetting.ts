@@ -6,12 +6,12 @@ import {
 } from '@/lib/engineRotation'
 
 /**
- * A new key rather than the pre-0.14 `spark-dashboard:engine-rotation-interval`.
+ * A new key rather than the pre-0.14 `aieyes-dashboard:engine-rotation-interval`.
  * The old carousel wrote its on-by-default state back on every mount, so that
  * key reads "on" in every browser that ever opened an old build — reusing it
  * would turn rotation on in browsers where nobody chose it.
  */
-const ENGINE_ROTATION_STORAGE_KEY = 'spark-dashboard:engine-rotation'
+const ENGINE_ROTATION_STORAGE_KEY = 'aieyes-dashboard:engine-rotation'
 
 /**
  * Whether this browser rotates engines, and how fast — off, or one of the

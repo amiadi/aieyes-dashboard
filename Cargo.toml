@@ -1,11 +1,11 @@
 [package]
-name = "spark-dashboard"
+name = "aieyes-dashboard"
 version = "0.18.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Real-time hardware and LLM inference monitoring for Linux hosts with NVIDIA GPUs"
 license = "MIT"
-repository = "https://github.com/niklasfrick/spark-dashboard"
+repository = "https://github.com/amiadi/aieyes-dashboard"
 readme = "README.md"
 keywords = ["monitoring", "gpu", "nvml", "dgx-spark", "vllm"]
 categories = ["command-line-utilities", "visualization"]
@@ -21,7 +21,7 @@ include = [
     "/LICENSE",
     "/CHANGELOG.md",
     "/frontend/dist/**",
-    "/deploy/host/systemd/spark-dashboard.service",
+    "/deploy/host/systemd/aieyes-dashboard.service",
     "/deploy/host/config.env.example",
 ]
 

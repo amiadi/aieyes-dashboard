@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useEngineRotationSetting } from '@/hooks/useEngineRotationSetting'
 
-const STORAGE_KEY = 'spark-dashboard:engine-rotation'
+const STORAGE_KEY = 'aieyes-dashboard:engine-rotation'
 
 beforeEach(() => {
   // Storage is where the setting lives, so clearing it is a full reset.
@@ -28,7 +28,7 @@ describe('useEngineRotationSetting', () => {
   it('ignores the pre-0.14 carousel’s key', () => {
     // That key was written "on" by every old build on every mount, so it does
     // not say anyone chose rotation.
-    window.localStorage.setItem('spark-dashboard:engine-rotation-interval', '10000')
+    window.localStorage.setItem('aieyes-dashboard:engine-rotation-interval', '10000')
 
     expect(renderHook(() => useEngineRotationSetting()).result.current[0]).toBeNull()
   })

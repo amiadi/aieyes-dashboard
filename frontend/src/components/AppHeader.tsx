@@ -26,7 +26,7 @@ export function AppHeader({
         className="shrink-0 text-xl font-semibold text-zinc-100 tracking-tight"
         style={{ fontFamily: 'Inter, sans-serif' }}
       >
-        <span className="text-[#76B900]">Spark</span>{' '}
+        <span className="text-[#76B900]">AIEyes</span>{' '}
         {/* The green mark is the identity and always shows; the second word is
             the first thing to go when the header is narrow, because a masthead
             that leaves no room for the page tabs has crowded out the navigation

@@ -22,7 +22,7 @@ struct FrontendAssets;
 /// show its read-only banner *before* the operator arranges panels and tries.
 /// Sent on every configuration response; the document itself has to come back
 /// byte-identical, so the status cannot ride along in the body.
-const READ_ONLY_HEADER: &str = "x-spark-dashboard-read-only";
+const READ_ONLY_HEADER: &str = "x-aieyes-dashboard-read-only";
 
 /// Everything the router's handlers need. The metrics sender was previously the
 /// whole state; it is reachable through [`FromRef`] so existing handlers keep

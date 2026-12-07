@@ -1,4 +1,4 @@
-# Spark Dashboard
+# AIEyes Dashboard
 
 Real-time hardware and LLM inference monitoring for Linux systems with NVIDIA
 GPUs. Developed and tested on the NVIDIA DGX Spark, but works on any Linux
@@ -7,9 +7,14 @@ A Rust backend collects GPU, CPU, memory, disk, and network metrics alongside
 vLLM, SGLang, llama.cpp, infernix and Hibana engine statistics (plus status and loaded
 models for Ollama) and streams them over WebSocket to a React frontend.
 
+AIEyes Dashboard is a personal fork of
+[spark-dashboard](https://github.com/niklasfrick/spark-dashboard) by Niklas
+Frick (MIT), extended for multi-host Ollama/vLLM monitoring, a central hub and
+per-client session tracking.
+
 ![Stack](https://img.shields.io/badge/Rust-Axum-orange) ![Stack](https://img.shields.io/badge/React_19-TypeScript-blue) ![Stack](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4) ![Stack](https://img.shields.io/badge/Vite_8-646CFF) ![License](https://img.shields.io/badge/license-MIT-green)
 
-![Spark Dashboard](./docs/spark-dashboard-demo-0-18-0.gif)
+![AIEyes Dashboard](./docs/aieyes-dashboard-demo-0-18-0.gif)
 
 ## Quick Start
 
@@ -18,9 +23,9 @@ models for Ollama) and streams them over WebSocket to a React frontend.
 Run as your normal user on any Linux host with NVIDIA drivers (requires Rust 1.95+):
 
 ```bash
-cargo install spark-dashboard
-sudo ~/.cargo/bin/spark-dashboard service install
-systemctl status spark-dashboard
+cargo install aieyes-dashboard
+sudo ~/.cargo/bin/aieyes-dashboard service install
+systemctl status aieyes-dashboard
 ```
 
 The dashboard is now served on port 3000. See [Install on your Linux host](#install-on-your-linux-host-1)
@@ -34,9 +39,9 @@ Prefer containers? Run the published multi-arch image (needs the
 ```bash
 docker run --rm --gpus all --pid=host -p 3000:3000 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  -v spark-dashboard-state:/var/lib/spark-dashboard \
+  -v aieyes-dashboard-state:/var/lib/aieyes-dashboard \
   --group-add "$(getent group docker | cut -d: -f3)" \
-  ghcr.io/niklasfrick/spark-dashboard:latest
+  ghcr.io/amiadi/aieyes-dashboard:latest
 ```
 
 `--group-add` puts the container in the host's `docker` group so it can read the
@@ -48,8 +53,8 @@ replacement; without it they die with the container.
 Or with Compose (host networking + GPU + socket mount preconfigured):
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/niklasfrick/spark-dashboard/main/deploy/docker/docker-compose.yml
-curl -fsSL https://raw.githubusercontent.com/niklasfrick/spark-dashboard/main/deploy/docker/.env.docker.example -o .env
+curl -fsSLO https://raw.githubusercontent.com/amiadi/aieyes-dashboard/main/deploy/docker/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/amiadi/aieyes-dashboard/main/deploy/docker/.env.docker.example -o .env
 # set DOCKER_GID to your host's docker group: getent group docker | cut -d: -f3
 docker compose up -d
 ```
@@ -60,8 +65,8 @@ passthrough, env vars, and troubleshooting.
 ### Develop locally
 
 ```bash
-git clone https://github.com/niklasfrick/spark-dashboard.git
-cd spark-dashboard
+git clone https://github.com/amiadi/aieyes-dashboard.git
+cd aieyes-dashboard
 cp dev/.env.example .env           # edit with your remote host's user/host
 ./dev/dev.sh
 ```
@@ -185,7 +190,7 @@ cp dev/.env.example .env
 | ------------------ | ------------------------------------------------------------------------------------ |
 | `DEPLOY_USER`      | SSH user on the remote host (required)                                               |
 | `DEPLOY_HOST`      | Hostname or IP of the remote host (required)                                         |
-| `DEPLOY_DIR`       | Project path on the remote host, relative to remote home (default `spark-dashboard`) |
+| `DEPLOY_DIR`       | Project path on the remote host, relative to remote home (default `aieyes-dashboard`) |
 | `VITE_BACKEND_URL` | Where Vite proxies `/ws` and `/api` (default `http://localhost:3000`)                |
 
 Legacy `SPARK_USER` / `SPARK_HOST` / `SPARK_DIR` are still accepted as a
@@ -202,14 +207,14 @@ build from source on the host.
 
 ```bash
 # On the host. Requires Rust 1.95+, NVIDIA drivers, and internet access.
-cargo install spark-dashboard
-sudo ~/.cargo/bin/spark-dashboard service install
-systemctl status spark-dashboard
+cargo install aieyes-dashboard
+sudo ~/.cargo/bin/aieyes-dashboard service install
+systemctl status aieyes-dashboard
 ```
 
-`cargo install` pulls the crate from [crates.io](https://crates.io/crates/spark-dashboard)
+`cargo install` pulls the crate from [crates.io](https://crates.io/crates/aieyes-dashboard)
 and compiles it locally. `service install` copies the binary to
-`/usr/local/bin`, creates a locked-down `spark-dashboard` system user (added
+`/usr/local/bin`, creates a locked-down `aieyes-dashboard` system user (added
 to `video`, `render`, `docker` groups for NVML and Docker access), writes the
 systemd unit, and enables it.
 
@@ -218,7 +223,7 @@ systemd unit, and enables it.
 > and isn't always on the user's interactive PATH either (depends on how
 > Rust was installed). Passing the absolute path makes the command work
 > regardless. After `service install` copies the binary to `/usr/local/bin`,
-> subsequent `sudo spark-dashboard …` calls (e.g. `service status`,
+> subsequent `sudo aieyes-dashboard …` calls (e.g. `service status`,
 > `service uninstall`) resolve normally.
 
 ### Option B — from a local checkout
@@ -229,8 +234,8 @@ air-gapped install, or deploy an unreleased commit).
 ```bash
 # On the host. Run as your normal user — the script escalates to sudo
 # only for the systemd wiring step.
-git clone https://github.com/niklasfrick/spark-dashboard.git
-cd spark-dashboard
+git clone https://github.com/amiadi/aieyes-dashboard.git
+cd aieyes-dashboard
 ./deploy/host/install.sh
 ```
 
@@ -242,63 +247,63 @@ the service is installed.
 ### Managing the service
 
 ```bash
-sudo systemctl {start|stop|restart} spark-dashboard
-journalctl -u spark-dashboard -f          # follow logs
-sudo spark-dashboard service status       # same as `systemctl status`
+sudo systemctl {start|stop|restart} aieyes-dashboard
+journalctl -u aieyes-dashboard -f          # follow logs
+sudo aieyes-dashboard service status       # same as `systemctl status`
 ```
 
-Optional overrides live in `/etc/spark-dashboard/config.env` — set
-`SPARK_DASHBOARD_PORT`, `SPARK_DASHBOARD_BIND`, `SPARK_DASHBOARD_POLL_INTERVAL`,
-`SPARK_DASHBOARD_GPU_INDEX`, `SPARK_DASHBOARD_STATE_DIR`,
-`SPARK_DASHBOARD_PROVIDER_API_KEY`, or `RUST_LOG`, then
-`sudo systemctl restart spark-dashboard`.
+Optional overrides live in `/etc/aieyes-dashboard/config.env` — set
+`AIEYES_DASHBOARD_PORT`, `AIEYES_DASHBOARD_BIND`, `AIEYES_DASHBOARD_POLL_INTERVAL`,
+`AIEYES_DASHBOARD_GPU_INDEX`, `AIEYES_DASHBOARD_STATE_DIR`,
+`AIEYES_DASHBOARD_PROVIDER_API_KEY`, or `RUST_LOG`, then
+`sudo systemctl restart aieyes-dashboard`.
 
 ### Upgrade
 
 ```bash
 # Option A
-cargo install --force spark-dashboard && sudo ~/.cargo/bin/spark-dashboard service install
+cargo install --force aieyes-dashboard && sudo ~/.cargo/bin/aieyes-dashboard service install
 
 # Option B
-cd spark-dashboard && git pull && ./deploy/host/install.sh
+cd aieyes-dashboard && git pull && ./deploy/host/install.sh
 ```
 
 Re-running `service install` is idempotent: it stops the service, swaps the
-binary, and starts it again, preserving `/etc/spark-dashboard/config.env`.
+binary, and starts it again, preserving `/etc/aieyes-dashboard/config.env`.
 
 ### Uninstall
 
 ```bash
-sudo spark-dashboard service uninstall         # keep /etc/spark-dashboard
-sudo spark-dashboard service uninstall --purge # also remove /etc/spark-dashboard
+sudo aieyes-dashboard service uninstall         # keep /etc/aieyes-dashboard
+sudo aieyes-dashboard service uninstall --purge # also remove /etc/aieyes-dashboard
 ```
 
-Neither form touches `/var/lib/spark-dashboard`, so saved dashboards survive an
+Neither form touches `/var/lib/aieyes-dashboard`, so saved dashboards survive an
 uninstall/reinstall cycle. Remove that directory by hand to start clean.
 
 ### CLI options
 
 ```
-spark-dashboard [OPTIONS]                 run the server (default)
-spark-dashboard service install [--prefix /usr/local]
-spark-dashboard service uninstall [--purge]
-spark-dashboard service status
+aieyes-dashboard [OPTIONS]                 run the server (default)
+aieyes-dashboard service install [--prefix /usr/local]
+aieyes-dashboard service uninstall [--purge]
+aieyes-dashboard service status
 
-  -p, --port <PORT>           Listen port [default: 3000] [env: SPARK_DASHBOARD_PORT]
-  -b, --bind <BIND>           Bind address [default: 0.0.0.0] [env: SPARK_DASHBOARD_BIND]
-      --poll-interval <MS>    Polling interval ms [default: 1000] [env: SPARK_DASHBOARD_POLL_INTERVAL]
-      --state-dir <DIR>       Directory for saved state [default: /var/lib/spark-dashboard] [env: SPARK_DASHBOARD_STATE_DIR]
-      --gpu-index <IDX>       Optional NVML GPU index to monitor [env: SPARK_DASHBOARD_GPU_INDEX]
-      --simulate-gpus <N>     Append N fictive GPUs with simulated data (dev aid) [env: SPARK_DASHBOARD_SIMULATE_GPUS]
-      --demo                  Run on simulated GPUs, engines and host metrics only (demos, screenshots) [env: SPARK_DASHBOARD_DEMO]
-      --engine <TYPE>         Manual engine type: vllm, sglang, llamacpp, infernix, hibana or ollama [env: SPARK_DASHBOARD_ENGINE]
-      --engine-url <URL>      Manual engine endpoint (requires --engine) [env: SPARK_DASHBOARD_ENGINE_URL]
-      --engine-api-key <KEY>  API key for an endpoint, paired by index with --engine-url [env: SPARK_DASHBOARD_ENGINE_API_KEY]
-      --provider-api-key <KEY> Fallback API key for any endpoint [env: SPARK_DASHBOARD_PROVIDER_API_KEY]
-      --enable-log-viewer     Stream engine container logs at /ws/logs (Linux only, off by default) [env: SPARK_DASHBOARD_ENABLE_LOG_VIEWER]
+  -p, --port <PORT>           Listen port [default: 3000] [env: AIEYES_DASHBOARD_PORT]
+  -b, --bind <BIND>           Bind address [default: 0.0.0.0] [env: AIEYES_DASHBOARD_BIND]
+      --poll-interval <MS>    Polling interval ms [default: 1000] [env: AIEYES_DASHBOARD_POLL_INTERVAL]
+      --state-dir <DIR>       Directory for saved state [default: /var/lib/aieyes-dashboard] [env: AIEYES_DASHBOARD_STATE_DIR]
+      --gpu-index <IDX>       Optional NVML GPU index to monitor [env: AIEYES_DASHBOARD_GPU_INDEX]
+      --simulate-gpus <N>     Append N fictive GPUs with simulated data (dev aid) [env: AIEYES_DASHBOARD_SIMULATE_GPUS]
+      --demo                  Run on simulated GPUs, engines and host metrics only (demos, screenshots) [env: AIEYES_DASHBOARD_DEMO]
+      --engine <TYPE>         Manual engine type: vllm, sglang, llamacpp, infernix, hibana or ollama [env: AIEYES_DASHBOARD_ENGINE]
+      --engine-url <URL>      Manual engine endpoint (requires --engine) [env: AIEYES_DASHBOARD_ENGINE_URL]
+      --engine-api-key <KEY>  API key for an endpoint, paired by index with --engine-url [env: AIEYES_DASHBOARD_ENGINE_API_KEY]
+      --provider-api-key <KEY> Fallback API key for any endpoint [env: AIEYES_DASHBOARD_PROVIDER_API_KEY]
+      --enable-log-viewer     Stream engine container logs at /ws/logs (Linux only, off by default) [env: AIEYES_DASHBOARD_ENABLE_LOG_VIEWER]
 ```
 
-On multi-GPU hosts, Spark Dashboard monitors all available NVIDIA GPUs by
+On multi-GPU hosts, AIEyes Dashboard monitors all available NVIDIA GPUs by
 default. Use `--gpu-index` to focus on one device. Engines are auto-detected via
 process scan and Docker API (vLLM, SGLang, llama.cpp, infernix, Hibana and Ollama, on
 their default ports 8000, 30000, 9931 (8080 before llama.cpp v0.7.0), 8080, one per
@@ -323,8 +328,8 @@ Compose).
 A container that is found but doesn't answer is logged once at `info`, with the
 endpoints tried and its network mode.
 Use `--engine` and `--engine-url` to override when auto-detection doesn't work. For a host-systemd installation, put the same
-values in `/etc/spark-dashboard/config.env` as `SPARK_DASHBOARD_ENGINE` and
-`SPARK_DASHBOARD_ENGINE_URL`; comma-separated engine and URL values are paired
+values in `/etc/aieyes-dashboard/config.env` as `AIEYES_DASHBOARD_ENGINE` and
+`AIEYES_DASHBOARD_ENGINE_URL`; comma-separated engine and URL values are paired
 by position.
 
 SGLang publishes its metrics endpoint only when started with `--enable-metrics`;
@@ -349,7 +354,7 @@ percentiles) reads "not reported" rather than a stand-in value. Like SGLang, it
 publishes metrics only when started with `--metrics`; without it every metric
 panel says metrics are off and names the flag. If the server was started with
 `--api-key`, its metrics endpoint needs the dashboard's key too: pass it with
-`--engine-api-key`, or with `--provider-api-key` (`SPARK_DASHBOARD_PROVIDER_API_KEY`)
+`--engine-api-key`, or with `--provider-api-key` (`AIEYES_DASHBOARD_PROVIDER_API_KEY`)
 for an auto-detected server; otherwise the panels say authentication is
 required. The model processes behind Ollama, and the
 children of a llama.cpp router, never show up as engines of their own; a router
@@ -370,9 +375,9 @@ only `/health` to requests that do not carry it, so give the dashboard the same
 key, paired with its URL:
 
 ```bash
-spark-dashboard --engine infernix --engine-url http://localhost:8000 --engine-api-key <KEY>
-# or: SPARK_DASHBOARD_ENGINE=infernix SPARK_DASHBOARD_ENGINE_URL=http://localhost:8000 \
-#     SPARK_DASHBOARD_ENGINE_API_KEY=<KEY>
+aieyes-dashboard --engine infernix --engine-url http://localhost:8000 --engine-api-key <KEY>
+# or: AIEYES_DASHBOARD_ENGINE=infernix AIEYES_DASHBOARD_ENGINE_URL=http://localhost:8000 \
+#     AIEYES_DASHBOARD_ENGINE_API_KEY=<KEY>
 ```
 
 The URL must be the endpoint detection finds, character for character: the key
@@ -443,7 +448,7 @@ but the default, pass `--engine ollama --engine-url http://<host>:<port>`.
 
 For auth-gated deployments (e.g. vLLM started with `--api-key`), pass
 `--engine-api-key` (index-paired with `--engine-url`) or set
-`SPARK_DASHBOARD_PROVIDER_API_KEY` as a global fallback covering auto-detected
+`AIEYES_DASHBOARD_PROVIDER_API_KEY` as a global fallback covering auto-detected
 engines too. Model info is resolved from `/v1/models` once and cached —
 re-resolved only on engine restart or every 10 minutes — so an auth-gated
 engine is no longer hit on every poll tick.
@@ -455,16 +460,16 @@ the instance, stored at `<state-dir>/dashboards.json`. The server keeps it as
 opaque bytes — it never parses or validates the contents, and enforces only a
 1 MiB size cap. Writes are atomic, and last write wins.
 
-Both deployments arrange for `<state-dir>` to be `/var/lib/spark-dashboard`, the
+Both deployments arrange for `<state-dir>` to be `/var/lib/aieyes-dashboard`, the
 binary's default:
 
 | Deployment | Where it lives                    | Provided by                                        |
 | ---------- | --------------------------------- | -------------------------------------------------- |
-| systemd    | `/var/lib/spark-dashboard`        | the unit's `StateDirectory=` grant, created and chowned to the service user on start |
-| Docker     | the `spark-dashboard-state` volume | the Compose named volume; survives everything short of `down -v` |
+| systemd    | `/var/lib/aieyes-dashboard`        | the unit's `StateDirectory=` grant, created and chowned to the service user on start |
+| Docker     | the `aieyes-dashboard-state` volume | the Compose named volume; survives everything short of `down -v` |
 
 The document therefore outlives restarts, upgrades and container replacement.
-Override the location with `--state-dir` / `SPARK_DASHBOARD_STATE_DIR` — under
+Override the location with `--state-dir` / `AIEYES_DASHBOARD_STATE_DIR` — under
 systemd that also needs a unit override, since `ProtectSystem=strict` leaves the
 granted state directory the only writable path.
 
@@ -474,11 +479,11 @@ configuration to another host or keep a snapshot before experimenting:
 
 ```bash
 # systemd
-sudo cp /var/lib/spark-dashboard/dashboards.json ~/dashboards.backup.json
-sudo systemctl stop spark-dashboard                                   # restore
-sudo install -o spark-dashboard -g spark-dashboard -m 644 \
-  ~/dashboards.backup.json /var/lib/spark-dashboard/dashboards.json
-sudo systemctl start spark-dashboard
+sudo cp /var/lib/aieyes-dashboard/dashboards.json ~/dashboards.backup.json
+sudo systemctl stop aieyes-dashboard                                   # restore
+sudo install -o aieyes-dashboard -g aieyes-dashboard -m 644 \
+  ~/dashboards.backup.json /var/lib/aieyes-dashboard/dashboards.json
+sudo systemctl start aieyes-dashboard
 
 # Docker — see deploy/docker/docker.md for the volume commands
 ```
@@ -505,7 +510,7 @@ a reset look identical, and the dashboard renders its default preset for both.
 A write over the cap is rejected with `413`, leaving the stored document
 untouched.
 
-Every response carries `x-spark-dashboard-read-only`. It is `true` when the
+Every response carries `x-aieyes-dashboard-read-only`. It is `true` when the
 state directory was not writable at startup, in which case reads still work,
 writes are refused with `503`, and the dashboard shows a read-only banner
 instead of pretending a save succeeded. A write that fails for some other
@@ -527,12 +532,12 @@ containers through Docker. That instance is the host's **agent**. Then start one
 more instance as a **hub** and tell it where the agents are:
 
 ```bash
-spark-dashboard --hub \
+aieyes-dashboard --hub \
   --hub-host "H200=http://10.0.0.5:3000" \
   --hub-host "A6000=http://10.0.0.6:3000"
 ```
 
-Hosts named with `--hub-host` (or `SPARK_DASHBOARD_HUB_HOSTS`, comma-separated)
+Hosts named with `--hub-host` (or `AIEYES_DASHBOARD_HUB_HOSTS`, comma-separated)
 are always watched and cannot be removed from the UI. Any number of further
 hosts can be added and removed at runtime; they are kept in
 `<state-dir>/hosts.json`:
@@ -570,7 +575,7 @@ ranked by load, run the agent's session proxy in front of each engine and point
 clients at the proxy's port:
 
 ```bash
-spark-dashboard \
+aieyes-dashboard \
   --proxy 0.0.0.0:11435=http://127.0.0.1:11434 \
   --proxy 0.0.0.0:8001=http://127.0.0.1:8000
 ```
@@ -597,14 +602,14 @@ Otherwise generated tokens are counted one per streamed chunk and flagged
 | `--session-idle-secs`                      | 60      | Quiet time after which a session is no longer active     |
 | `--session-expire-secs`                    | 1800    | Quiet time after which a session is forgotten            |
 
-Two test tools ship in the same binary: `spark-dashboard mock-engine` (a
-stand-in Ollama/OpenAI engine) and `spark-dashboard loadtest` (concurrent
+Two test tools ship in the same binary: `aieyes-dashboard mock-engine` (a
+stand-in Ollama/OpenAI engine) and `aieyes-dashboard loadtest` (concurrent
 streaming clients, TTFT and total-time percentiles, `--compare` for direct vs.
 proxied). See [the air-gapped test guide](docs/guides/airgap-load-testing.md).
 
 ### Air-gapped networks (`--offline`)
 
-`--offline` (`SPARK_DASHBOARD_OFFLINE=1`) stops every request to the
+`--offline` (`AIEYES_DASHBOARD_OFFLINE=1`) stops every request to the
 internet: no Hugging Face model metadata or provider avatars, so nothing waits
 on a timeout. Fonts are bundled into the binary. `deploy/airgap/build-bundle.sh`
 builds a self-contained bundle (binary, config example, guides, optional
@@ -749,7 +754,7 @@ panel names the engine (or *All models*) it is showing.
 
 ### Demo mode (`--demo`)
 
-`--demo` (or `SPARK_DASHBOARD_DEMO=1`) runs the dashboard on simulated data
+`--demo` (or `AIEYES_DASHBOARD_DEMO=1`) runs the dashboard on simulated data
 only, for demos, screenshots and recordings on any machine: two simulated GPUs
 (or `--simulate-gpus N`), a vLLM serving `Qwen/Qwen3-32B` with every metric
 panel filled, an Ollama with two models loaded, and simulated CPU (per core),
@@ -761,12 +766,12 @@ start, so reload an open tab after restarting. The models' Hugging Face
 avatars are still fetched, so they need internet access.
 
 ```bash
-spark-dashboard --demo --port 3001 --state-dir "$(mktemp -d)"
+aieyes-dashboard --demo --port 3001 --state-dir "$(mktemp -d)"
 ```
 
 ### Log viewer (`--enable-log-viewer`, Linux only, opt-in)
 
-`--enable-log-viewer` (or the `SPARK_DASHBOARD_ENABLE_LOG_VIEWER=1` env var)
+`--enable-log-viewer` (or the `AIEYES_DASHBOARD_ENABLE_LOG_VIEWER=1` env var)
 registers an extra `/ws/logs` WebSocket endpoint that streams the tracked
 engine container's Docker logs directly to the dashboard, using the bollard
 Docker API (no `docker` CLI or shell required — works in distroless images).
@@ -830,7 +835,7 @@ Useful while `dev.sh` is running:
 
 ```bash
 # Watch backend logs in another terminal
-ssh "${DEPLOY_USER}@${DEPLOY_HOST}" tail -f /tmp/spark-dashboard.log
+ssh "${DEPLOY_USER}@${DEPLOY_HOST}" tail -f /tmp/aieyes-dashboard.log
 
 # Press Ctrl+C in the dev.sh terminal to stop everything (cleans up the remote process too)
 ```
@@ -921,8 +926,8 @@ real NVML/procfs parsing on Linux, with compile-time stubs on other platforms.
 │   │   └── docker.md           Container deployment guide
 │   └── host/                   Cargo + systemd source install
 │       ├── install.sh          Source-build + systemd installer
-│       ├── systemd/            spark-dashboard.service unit
-│       └── config.env.example  /etc/spark-dashboard/config.env template
+│       ├── systemd/            aieyes-dashboard.service unit
+│       └── config.env.example  /etc/aieyes-dashboard/config.env template
 ├── dev/
 │   ├── dev.sh                  Dev loop (local frontend + remote backend)
 │   ├── docker-dev.sh           Containerized build/deploy harness

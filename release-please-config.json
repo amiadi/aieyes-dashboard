@@ -19,7 +19,7 @@
   ],
   "packages": {
     ".": {
-      "package-name": "spark-dashboard",
+      "package-name": "aieyes-dashboard",
       "extra-files": [
         "frontend/package.json",
         "frontend/package-lock.json"

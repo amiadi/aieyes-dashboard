@@ -5,7 +5,7 @@
 #   ./deploy/airgap/build-bundle.sh                # binary bundle
 #   ./deploy/airgap/build-bundle.sh --with-docker  # also save the Docker image
 #
-# Output: dist/spark-dashboard-airgap-<version>-<arch>.tar.gz plus a .sha256
+# Output: dist/aieyes-dashboard-airgap-<version>-<arch>.tar.gz plus a .sha256
 # file next to it. Carry both into the air-gapped network, then follow
 # README.md inside the bundle (or docs/guides/airgap-deployment.md).
 #
@@ -52,7 +52,7 @@ cd "$PROJECT_ROOT"
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
 ARCH="$(uname -m)"
-NAME="spark-dashboard-airgap-${VERSION}-${ARCH}"
+NAME="aieyes-dashboard-airgap-${VERSION}-${ARCH}"
 OUT="$PROJECT_ROOT/dist"
 STAGE="$OUT/$NAME"
 
@@ -64,7 +64,7 @@ cargo build --release --locked
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE/docs"
-install -m 0755 target/release/spark-dashboard "$STAGE/spark-dashboard"
+install -m 0755 target/release/aieyes-dashboard "$STAGE/aieyes-dashboard"
 install -m 0644 deploy/host/config.env.example "$STAGE/config.env.example"
 install -m 0644 deploy/airgap/README.md "$STAGE/README.md"
 install -m 0644 docs/guides/airgap-deployment.md "$STAGE/docs/"
@@ -73,8 +73,8 @@ install -m 0644 docs/guides/airgap-load-testing.md "$STAGE/docs/"
 if [[ $WITH_DOCKER -eq 1 ]]; then
     require docker
     echo "==> Building and saving the Docker image"
-    docker build -f deploy/docker/Dockerfile -t "spark-dashboard:${VERSION}" .
-    docker save "spark-dashboard:${VERSION}" | gzip > "$STAGE/spark-dashboard-image-${VERSION}.tar.gz"
+    docker build -f deploy/docker/Dockerfile -t "aieyes-dashboard:${VERSION}" .
+    docker save "aieyes-dashboard:${VERSION}" | gzip > "$STAGE/aieyes-dashboard-image-${VERSION}.tar.gz"
     install -m 0644 deploy/docker/docker-compose.yml "$STAGE/docker-compose.yml"
 fi
 
@@ -87,4 +87,4 @@ tar -C "$OUT" -czf "$OUT/$NAME.tar.gz" "$NAME"
 echo
 echo "Bundle:   $OUT/$NAME.tar.gz"
 echo "Checksum: $OUT/$NAME.tar.gz.sha256"
-"$STAGE/spark-dashboard" --version
+"$STAGE/aieyes-dashboard" --version
