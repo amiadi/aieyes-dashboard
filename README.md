@@ -537,6 +537,10 @@ aieyes-dashboard --hub \
   --hub-host "A6000=http://10.0.0.6:3333"
 ```
 
+With Docker, `deploy/docker/docker-compose.hub.yml` adds a hub container next
+to an agent on the same machine — see
+[docs/guides/hub-on-one-host.md](docs/guides/hub-on-one-host.md).
+
 Hosts named with `--hub-host` (or `AIEYES_DASHBOARD_HUB_HOSTS`, comma-separated)
 are always watched and cannot be removed from the UI. Any number of further
 hosts can be added and removed at runtime; they are kept in

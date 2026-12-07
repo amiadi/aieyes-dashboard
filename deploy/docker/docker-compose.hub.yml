@@ -1,0 +1,52 @@
+# Opt-in hub on the same machine as the agent. Use with:
+#   docker compose -f docker-compose.yml -f docker-compose.hub.yml up -d
+#
+# Adds a second container, `aieyes-hub`, next to the agent from the base file.
+# The agent stays exactly as it was (UI on AIEYES_DASHBOARD_PORT, proxy, GPU,
+# Docker socket); the hub is a separate process on its own port that watches
+# agents over the network, the same way it would watch a remote host. Use it
+# to try hub mode on one machine before installing it on a dedicated one. See
+# docs/guides/hub-on-one-host.md.
+#
+# Hub settings use their own names (HUB_PORT, HUB_HOSTS), not
+# AIEYES_DASHBOARD_HUB*: the base file passes those to the agent, and a
+# non-empty AIEYES_DASHBOARD_HUB_HOSTS would turn the agent into a hub too.
+services:
+  aieyes-hub:
+    # Same image as the agent: `docker compose build` already tagged it.
+    image: ${AIEYES_DASHBOARD_IMAGE:-ghcr.io/amiadi/aieyes-dashboard:latest}
+    container_name: aieyes-hub
+
+    # Host networking so the hub reaches the local agent on 127.0.0.1 and
+    # remote agents on their LAN addresses. No GPU, no Docker socket and no
+    # host PID: the hub's "This hub" tab stays empty on purpose, so this
+    # machine's figures come only through the agent, as they would on a
+    # dedicated hub.
+    network_mode: host
+
+    # The hub's host list (hosts added from the UI), on its own volume so it
+    # never mixes with the agent's saved dashboards.
+    volumes:
+      - aieyes-hub-state:/var/lib/aieyes-dashboard
+
+    environment:
+      - AIEYES_DASHBOARD_PORT=${HUB_PORT:-3334}
+      - AIEYES_DASHBOARD_BIND=${AIEYES_DASHBOARD_BIND:-0.0.0.0}
+      - AIEYES_DASHBOARD_POLL_INTERVAL=${AIEYES_DASHBOARD_POLL_INTERVAL:-1000}
+      - AIEYES_DASHBOARD_STATE_DIR=/var/lib/aieyes-dashboard
+      - AIEYES_DASHBOARD_OFFLINE=${AIEYES_DASHBOARD_OFFLINE:-0}
+      - AIEYES_DASHBOARD_HUB=1
+      # NAME=URL pairs, comma-separated. URL is an agent's UI address. The
+      # default watches the agent on this machine; add remote agents here or
+      # from the UI.
+      - AIEYES_DASHBOARD_HUB_HOSTS=${HUB_HOSTS:-this-host=http://127.0.0.1:3333}
+      - RUST_LOG=${RUST_LOG:-info}
+
+    depends_on:
+      - aieyes-dashboard
+
+    restart: unless-stopped
+
+volumes:
+  aieyes-hub-state:
+    name: aieyes-hub-state
