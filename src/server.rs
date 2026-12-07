@@ -34,6 +34,8 @@ pub struct AppState {
     pub retention: Arc<Retention>,
     /// Present in hub mode only; see [`crate::hub`].
     pub hub: Option<Arc<crate::hub::Hub>>,
+    /// Present when the agent runs a session proxy; see [`crate::proxy`].
+    pub sessions: Option<Arc<crate::proxy::sessions::Sessions>>,
 }
 
 impl FromRef<AppState> for broadcast::Sender<String> {
@@ -52,6 +54,7 @@ pub fn create_router(state: AppState) -> Router {
         )
         .route("/retention", delete(delete_retention))
         .route("/hosts", get(list_hosts).post(add_host))
+        .route("/sessions", get(get_sessions))
         .route("/hosts/{id}", delete(remove_host))
         // One cap, enforced twice at the same threshold: the layer stops the
         // server buffering anything larger, and the handler rejects a body that
@@ -223,6 +226,19 @@ async fn delete_retention(
             )
                 .into_response()
         }
+    }
+}
+
+/// The session proxy's clients, as the snapshot's `sessions` field carries
+/// them — for a quick look with `curl`. Not found without `--proxy`.
+async fn get_sessions(State(state): State<AppState>) -> axum::response::Response {
+    match &state.sessions {
+        Some(sessions) => Json(sessions.report()).into_response(),
+        None => (
+            axum::http::StatusCode::NOT_FOUND,
+            "This instance runs no session proxy (start it with --proxy)",
+        )
+            .into_response(),
     }
 }
 
@@ -398,6 +414,7 @@ mod tests {
             config,
             retention: retention.clone(),
             hub: None,
+            sessions: None,
         };
         let app = create_router(state);
 
@@ -557,6 +574,7 @@ mod tests {
             config,
             retention: Retention::in_memory(),
             hub: Some(hub),
+            sessions: None,
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -670,6 +688,42 @@ mod tests {
         let message: serde_json::Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
         assert_eq!(message["hosts"][0]["id"], "a");
         assert_eq!(message["hosts"][0]["url"], "http://127.0.0.1:9");
+    }
+
+    #[tokio::test]
+    async fn sessions_are_listed_only_when_a_proxy_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = spawn(dir.path()).await;
+        let status = reqwest::get(format!("{base}/api/sessions"))
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(status, 404);
+
+        let sessions = Arc::new(crate::proxy::sessions::Sessions::new(
+            crate::proxy::sessions::Config::default(),
+        ));
+        sessions.begin("10.0.0.9", "http://127.0.0.1:11434", "m");
+        let (tx, _rx) = broadcast::channel::<String>(16);
+        let state = AppState {
+            metrics_tx: tx,
+            config: Arc::new(ConfigStore::new(dir.path()).await),
+            retention: Retention::in_memory(),
+            hub: None,
+            sessions: Some(sessions),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = create_router(state);
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let report: serde_json::Value = reqwest::get(format!("http://{addr}/api/sessions"))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(report["clients"][0]["client_ip"], "10.0.0.9");
+        assert_eq!(report["clients"][0]["in_flight"], 1);
     }
 
     #[tokio::test]

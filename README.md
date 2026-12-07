@@ -549,6 +549,45 @@ reason) and its latest snapshot in the same format as `/ws`. The hub retries a
 lost agent forever, backing off to 30 s. Agent URLs are plain `http://`; the
 hub and agents are expected to share a private network.
 
+### Client sessions (`--proxy`)
+
+Ollama and vLLM do not report who sent a request. To see every client of a host,
+ranked by load, run the agent's session proxy in front of each engine and point
+clients at the proxy's port:
+
+```bash
+spark-dashboard \
+  --proxy 0.0.0.0:11435=http://127.0.0.1:11434 \
+  --proxy 0.0.0.0:8001=http://127.0.0.1:8000
+```
+
+The proxy forwards everything unchanged — streaming both ways, API keys
+included, no timeouts — and accounts each inference request
+(`/api/generate`, `/api/chat`, `/api/embed`, `/v1/chat/completions`,
+`/v1/completions`, `/v1/embeddings`) to the client's source IP. The snapshot's
+`sessions` field lists every client with requests in flight, requests,
+prompt/generated tokens, tokens per second (10 s window), mean time to first
+token, errors, and the same per model. `GET /api/sessions` returns the same
+report for a quick look with `curl` (`404` without `--proxy`).
+
+Token figures are exact when the engine reports them: always for Ollama's API;
+for the OpenAI API only when the request asks for
+`stream_options.include_usage` or vLLM runs with `--enable-force-include-usage`.
+Otherwise generated tokens are counted one per streamed chunk and flagged
+`estimated`.
+
+| Flag                                       | Default | Meaning                                                  |
+| ------------------------------------------ | ------- | -------------------------------------------------------- |
+| `--proxy LISTEN=UPSTREAM`                  | —       | One listener per engine; repeat or comma-separate        |
+| `--proxy-trust-forwarded`                  | off     | Take the client from `X-Forwarded-For` (behind an LB)    |
+| `--session-idle-secs`                      | 60      | Quiet time after which a session is no longer active     |
+| `--session-expire-secs`                    | 1800    | Quiet time after which a session is forgotten            |
+
+Two test tools ship in the same binary: `spark-dashboard mock-engine` (a
+stand-in Ollama/OpenAI engine) and `spark-dashboard loadtest` (concurrent
+streaming clients, TTFT and total-time percentiles, `--compare` for direct vs.
+proxied). See [the air-gapped test guide](docs/guides/airgap-load-testing.md).
+
 ### Per-model retention
 
 The token totals, request totals, latency means and percentiles, SLO goodput

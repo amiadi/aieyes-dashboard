@@ -140,6 +140,7 @@ pub fn snapshot(
         network: network(elapsed_ms),
         engines,
         gpu_events: gpu_sim::simulated_gpu_events(gpu_count, 0, timestamp_ms),
+        sessions: None,
     }
 }
 
@@ -152,6 +153,7 @@ pub async fn collector(
     gpu_count: u32,
     engine_state: std::sync::Arc<tokio::sync::RwLock<Vec<EngineSnapshot>>>,
     start: Instant,
+    sessions: Option<std::sync::Arc<crate::proxy::sessions::Sessions>>,
 ) {
     let mut interval = tokio::time::interval(Duration::from_millis(poll_interval_ms));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -161,7 +163,9 @@ pub async fn collector(
         interval.tick().await;
         let elapsed_ms = start.elapsed().as_millis() as u64;
         let engines = engine_state.read().await.clone();
-        match serde_json::to_string(&snapshot(elapsed_ms, gpu_count, engines)) {
+        let mut snapshot = snapshot(elapsed_ms, gpu_count, engines);
+        snapshot.sessions = sessions.as_ref().map(|s| s.report());
+        match serde_json::to_string(&snapshot) {
             Ok(json) => {
                 // No receivers connected is normal.
                 let _ = tx.send(json);

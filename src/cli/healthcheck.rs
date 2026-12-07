@@ -52,6 +52,7 @@ mod tests {
             config: std::sync::Arc::new(crate::config_store::ConfigStore::new(dir.path()).await),
             retention: crate::engines::retention::Retention::in_memory(),
             hub: None,
+            sessions: None,
         });
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
