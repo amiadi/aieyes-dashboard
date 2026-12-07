@@ -543,6 +543,20 @@ hosts can be added and removed at runtime; they are kept in
 | `POST`   | `/api/hosts`      | `{"name": "...", "url": "http://host:port"}` → `201` with the entry      |
 | `DELETE` | `/api/hosts/{id}` | `204`; `409` for a pinned host; `404` for an unknown one                 |
 
+In the browser, a hub opens on **All hosts**: one card per host with its link
+state, GPUs, the engines and models it serves, and its session load, plus
+totals across hosts and **+ Add host** / **×** to change the list. The host
+tabs under the header switch to one host's dashboard (`?host=<id>`, kept while
+moving between pages) or to the hub's own machine (`?host=local`). On a single
+host's dashboard the **Model** switcher (shown when more than one model is
+active) points the engine panels at the engine serving that model and narrows
+the **Client Sessions** panel to it. The preset's **Sessions** page puts that
+panel beside the engine figures.
+
+Known limits on a watched host's dashboard: the log viewer and the retention
+reset talk to the hub's own server, not the agent's, so use them on the
+agent's own dashboard.
+
 `/ws/hub` streams, once per poll interval, every host with its link status
 (`connecting`, `online`, `stale` — no data for 10 s, `offline` — with the
 reason) and its latest snapshot in the same format as `/ws`. The hub retries a
