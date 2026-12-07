@@ -107,6 +107,85 @@ fn network(elapsed_ms: u64) -> NetworkMetrics {
     }
 }
 
+/// Simulated session proxy clients: a handful of addresses spread over the
+/// demo engines' models, their load moving on slow waves so the ranking
+/// reorders now and then. A function of `elapsed_ms` alone, like the rest.
+fn sessions(
+    elapsed_ms: u64,
+    timestamp_ms: u64,
+    engines: &[EngineSnapshot],
+) -> crate::proxy::sessions::SessionsReport {
+    use crate::proxy::sessions::{ModelReport, ProxyRoute, SessionReport, SessionsReport};
+
+    let models: Vec<(String, String)> = engines
+        .iter()
+        .flat_map(|e| {
+            let names: Vec<String> = match (&e.loaded_models, &e.model) {
+                (Some(loaded), _) => loaded.iter().map(|m| m.name.clone()).collect(),
+                (None, Some(model)) => vec![model.name.clone()],
+                (None, None) => Vec::new(),
+            };
+            names.into_iter().map(|n| (e.endpoint.clone(), n))
+        })
+        .collect();
+    let t = seconds(elapsed_ms);
+    let mut clients: Vec<SessionReport> = (0..6u32)
+        .filter(|_| !models.is_empty())
+        .map(|i| {
+            let (upstream, model) = &models[i as usize % models.len()];
+            let level = (0.5 + 0.5 * wave(t, 40.0 + 17.0 * f64::from(i), f64::from(i))).max(0.0);
+            let in_flight = (level * f64::from(6 - i)).round() as u32;
+            let tokens_per_s = level * 45.0 * f64::from(6 - i);
+            let requests = 20 * u64::from(6 - i) + elapsed_ms / (900 * u64::from(i + 1));
+            let completion_tokens = requests * 210;
+            let prompt_tokens = requests * 640;
+            let mean_ttft_ms = Some(90.0 + 40.0 * f64::from(i) + 60.0 * level);
+            SessionReport {
+                client_ip: format!("10.20.0.{}", 11 + i),
+                active: in_flight > 0 || i < 4,
+                in_flight,
+                requests,
+                errors: u64::from(i == 3),
+                prompt_tokens,
+                completion_tokens,
+                tokens_per_s,
+                mean_ttft_ms,
+                first_seen_ms: timestamp_ms.saturating_sub(3_600_000),
+                last_seen_ms: timestamp_ms,
+                estimated: false,
+                models: vec![ModelReport {
+                    model: model.clone(),
+                    upstream: upstream.clone(),
+                    in_flight,
+                    requests,
+                    errors: u64::from(i == 3),
+                    prompt_tokens,
+                    completion_tokens,
+                    tokens_per_s,
+                    mean_ttft_ms,
+                }],
+            }
+        })
+        .collect();
+    clients.sort_by(|a, b| {
+        b.in_flight
+            .cmp(&a.in_flight)
+            .then(b.tokens_per_s.total_cmp(&a.tokens_per_s))
+    });
+    SessionsReport {
+        proxies: engines
+            .iter()
+            .map(|e| ProxyRoute {
+                listen: "0.0.0.0:(demo)".into(),
+                upstream: e.endpoint.clone(),
+            })
+            .collect(),
+        rate_window_s: crate::proxy::sessions::RATE_WINDOW.as_secs(),
+        idle_after_s: 60,
+        clients,
+    }
+}
+
 /// The snapshot a demo broadcasts `elapsed_ms` after it started: `gpu_count`
 /// simulated GPUs from index 0, and `engines` in a stable order (the engine
 /// state lists them in hash-map order), each on the GPUs a real deployment
@@ -138,9 +217,9 @@ pub fn snapshot(
         cpu: cpu(elapsed_ms),
         disk: disk(elapsed_ms),
         network: network(elapsed_ms),
-        engines,
         gpu_events: gpu_sim::simulated_gpu_events(gpu_count, 0, timestamp_ms),
-        sessions: None,
+        sessions: Some(sessions(elapsed_ms, timestamp_ms, &engines)),
+        engines,
     }
 }
 
@@ -164,7 +243,11 @@ pub async fn collector(
         let elapsed_ms = start.elapsed().as_millis() as u64;
         let engines = engine_state.read().await.clone();
         let mut snapshot = snapshot(elapsed_ms, gpu_count, engines);
-        snapshot.sessions = sessions.as_ref().map(|s| s.report());
+        // A real session proxy, if one runs beside the demo, replaces the
+        // simulated clients.
+        if let Some(sessions) = &sessions {
+            snapshot.sessions = Some(sessions.report());
+        }
         match serde_json::to_string(&snapshot) {
             Ok(json) => {
                 // No receivers connected is normal.
@@ -270,6 +353,32 @@ mod tests {
                 assert!(rate > 0 && rate < ceiling, "rate {rate} at {elapsed_ms}");
             }
         }
+    }
+
+    #[test]
+    fn a_demo_has_session_clients_on_its_engines_models_heaviest_first() {
+        let engines = vec![
+            engine(EngineType::Vllm, "http://a"),
+            engine(EngineType::Ollama, "http://b"),
+        ];
+        let mut engines = engines;
+        engines[0].model = Some(crate::engines::ModelInfo::named("Qwen/Qwen3-32B"));
+        engines[1].loaded_models = Some(Vec::new());
+        let report = snapshot(90_000, 1, engines)
+            .sessions
+            .expect("demo sessions");
+        assert_eq!(report.clients.len(), 6);
+        assert!(report
+            .clients
+            .iter()
+            .all(|c| c.models[0].model == "Qwen/Qwen3-32B"));
+        let heaviest: Vec<u32> = report.clients.iter().map(|c| c.in_flight).collect();
+        assert!(heaviest.windows(2).all(|w| w[0] >= w[1]), "{heaviest:?}");
+        assert!(snapshot(0, 1, Vec::new())
+            .sessions
+            .unwrap()
+            .clients
+            .is_empty());
     }
 
     #[test]

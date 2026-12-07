@@ -44,7 +44,11 @@ export function serveConfiguration(options: ConfigurationServerOptions = {}): Fe
   const headers = { [READ_ONLY_HEADER]: String(readOnly) }
   let stored = document
 
-  const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    // The hub probe: these specs run against an instance that is not a hub.
+    if (String(url).startsWith('/api/hosts')) {
+      return Promise.resolve(new Response('not a hub', { status: 404 }))
+    }
     if (init?.method === 'PUT') {
       if (accepted(putStatus)) stored = String(init.body)
       return Promise.resolve(new Response(null, { status: putStatus, headers }))

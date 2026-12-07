@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { parseRoute, type Route } from '@/lib/dashboard/routes'
+import { hostOf } from '@/lib/hostRoute'
 
 /**
  * The view the browser's current path names, kept current across history
@@ -41,8 +42,11 @@ export function replacePath(pathname: string): void {
 function go(pathname: string, how: 'push' | 'replace'): void {
   if (pathname === window.location.pathname) return
 
-  if (how === 'push') window.history.pushState(null, '', pathname)
-  else window.history.replaceState(null, '', pathname)
+  // The query is kept: it says which host a hub is showing (`lib/hostRoute`),
+  // and moving between pages must not leave that host.
+  const target = `${pathname}${window.location.search}`
+  if (how === 'push') window.history.pushState(null, '', target)
+  else window.history.replaceState(null, '', target)
 
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
@@ -54,4 +58,14 @@ function subscribe(onChange: () => void): () => void {
 
 function readPathname(): string {
   return window.location.pathname
+}
+
+/** The host a hub is showing, from the URL; see `lib/hostRoute`. */
+export function useHostParam(): string | null {
+  const search = useSyncExternalStore(subscribe, readSearch)
+  return useMemo(() => hostOf(search), [search])
+}
+
+function readSearch(): string {
+  return window.location.search
 }

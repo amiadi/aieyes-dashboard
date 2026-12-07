@@ -19,6 +19,8 @@ import type { DashboardPage, DashboardPanel } from '@/lib/dashboard/schema'
 import type { TimeWindow } from '@/types/events'
 import { EditModeBar, type Refusal } from './EditModeBar'
 import { EngineRotationControl } from './EngineRotationControl'
+import { ModelSwitcher } from './ModelSwitcher'
+import { ModelFocusProvider } from '@/hooks/ModelFocusProvider'
 import { PageConfig } from './PageConfig'
 import { PanelSettings } from './PanelSettings'
 import { isNarrow } from './breakpoint'
@@ -26,9 +28,7 @@ import { GridPage, type GridEditing, type PanelChrome } from './GridPage'
 
 /** What the page last had no room for: a drop the grid would not take, or a
  *  panel the palette could not place. */
-type RefusedRequest =
-  | { kind: 'drop'; panelId: string }
-  | { kind: 'add'; type: PanelType }
+type RefusedRequest = { kind: 'drop'; panelId: string } | { kind: 'add'; type: PanelType }
 
 /** An edit session: the page as the operator is changing it, whatever the page
  *  last refused them, and which panel's settings are open. */
@@ -229,53 +229,62 @@ export function GridPageEditor({
           in flight — and no target appearing in the settings row's own lists
           while the operator is choosing between them. */}
       <PageSelectionProvider source={page.source}>
-        <LiveMotionContext.Provider value={session === null}>
-          <EditModeBar
-            editing={session !== null}
-            readOnly={readOnly}
-            saving={saving}
-            narrow={narrow}
-            refused={refused}
-            rotation={<EngineRotationControl />}
-            pageConfig={
-              onChangeSource && (
-                <PageConfig source={page.source} readOnly={readOnly} onChange={onChangeSource} />
-              )
-            }
-            onBegin={() => setSession({ panels: page.panels, refused: null, configuringId: null })}
-            onAdd={add}
-            onSave={() => void save()}
-            onDiscard={() => setSession(null)}
-          />
-
-          {configured && (
-            <PanelSettings
-              // Keyed by the panel, so opening another one's settings starts its
-              // title field from that panel rather than from the last.
-              key={configured.id}
-              panel={configured}
-              onRename={(title) => editConfigured((panels, id) => renamePanel(panels, id, title))}
-              onWindowChange={(window: TimeWindow) =>
-                editConfigured((panels, id) => setPanelWindow(panels, id, window))
+        <ModelFocusProvider>
+          <LiveMotionContext.Provider value={session === null}>
+            <EditModeBar
+              editing={session !== null}
+              readOnly={readOnly}
+              saving={saving}
+              narrow={narrow}
+              refused={refused}
+              rotation={
+                <>
+                  <ModelSwitcher />
+                  <EngineRotationControl />
+                </>
               }
-              onRepoint={(binding: PanelBinding) =>
-                editConfigured((panels, id) => repointPanel(panels, id, binding))
+              pageConfig={
+                onChangeSource && (
+                  <PageConfig source={page.source} readOnly={readOnly} onChange={onChangeSource} />
+                )
               }
-              onRemove={() => remove(configured.id)}
-              onClose={() =>
-                setSession((current) => (current ? { ...current, configuringId: null } : current))
+              onBegin={() =>
+                setSession({ panels: page.panels, refused: null, configuringId: null })
               }
+              onAdd={add}
+              onSave={() => void save()}
+              onDiscard={() => setSession(null)}
             />
-          )}
 
-          <div style={{ flex: 1, minHeight: 0 }}>
-            <GridPage
-              page={shown}
-              editing={session ? editingApi : undefined}
-              chrome={session ? chrome : undefined}
-            />
-          </div>
-        </LiveMotionContext.Provider>
+            {configured && (
+              <PanelSettings
+                // Keyed by the panel, so opening another one's settings starts its
+                // title field from that panel rather than from the last.
+                key={configured.id}
+                panel={configured}
+                onRename={(title) => editConfigured((panels, id) => renamePanel(panels, id, title))}
+                onWindowChange={(window: TimeWindow) =>
+                  editConfigured((panels, id) => setPanelWindow(panels, id, window))
+                }
+                onRepoint={(binding: PanelBinding) =>
+                  editConfigured((panels, id) => repointPanel(panels, id, binding))
+                }
+                onRemove={() => remove(configured.id)}
+                onClose={() =>
+                  setSession((current) => (current ? { ...current, configuringId: null } : current))
+                }
+              />
+            )}
+
+            <div style={{ flex: 1, minHeight: 0 }}>
+              <GridPage
+                page={shown}
+                editing={session ? editingApi : undefined}
+                chrome={session ? chrome : undefined}
+              />
+            </div>
+          </LiveMotionContext.Provider>
+        </ModelFocusProvider>
       </PageSelectionProvider>
     </div>
   )

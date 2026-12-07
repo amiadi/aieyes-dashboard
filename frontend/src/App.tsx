@@ -1,8 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useDashboardConfiguration } from './hooks/useDashboardConfiguration'
 import { useMetrics } from './hooks/useMetrics'
 import { useMetricsIngest } from './hooks/useMetricsIngest'
-import { useRoute } from './hooks/useRoute'
+import { useHostParam, useRoute } from './hooks/useRoute'
+import { HubProvider } from './hooks/HubProvider'
+import { useHostFeed, useHub, type MetricsFeed } from './hooks/useHub'
+import { HostBar } from './components/hub/HostBar'
+import { HubOverview } from './components/hub/HubOverview'
+import { LOCAL_HOST } from './lib/hostRoute'
 import { LogStreamProvider } from './hooks/LogStreamProvider'
 import { MetricsStoreProvider } from './hooks/MetricsStoreProvider'
 import { AppHeader } from './components/AppHeader'
@@ -22,11 +27,24 @@ import type { DashboardDocument, DashboardPage, DashboardPanel } from './lib/das
  * own series through the store, so this shell does not re-render per snapshot
  * however many panels the page holds.
  */
-function DashboardPageView({ pageId }: { pageId: string | null }) {
-  const { metrics, connectionStatus, isStale } = useMetrics()
+function DashboardPageView({
+  pageId,
+  feed,
+  hostBar,
+}: {
+  pageId: string | null
+  feed: MetricsFeed
+  hostBar?: ReactNode
+}) {
+  const { metrics, connectionStatus, isStale } = feed
   useMetricsIngest(metrics)
-  const { document, notices: configurationNotices, readOnly, save, reset } =
-    useDashboardConfiguration()
+  const {
+    document,
+    notices: configurationNotices,
+    readOnly,
+    save,
+    reset,
+  } = useDashboardConfiguration()
   // The edit session lives in the editor below, but the header has to know about
   // it: switching pages unmounts the session, so the page list holds still for
   // as long as there is unsaved work in it.
@@ -84,6 +102,8 @@ function DashboardPageView({ pageId }: { pageId: string | null }) {
         }
       />
 
+      {hostBar}
+
       <ConfigurationNotices notices={configurationNotices} />
 
       <main className="flex-1 min-h-0 p-3 lg:p-4 2xl:p-5 min-[1920px]:p-6">
@@ -128,20 +148,64 @@ function findPage(document: DashboardDocument, pageId: string): DashboardPage | 
   return document.pages.find((candidate) => candidate.id === pageId)
 }
 
+/** This machine's own dashboard, fed by its own `/ws`. */
+function LocalDashboard({ pageId, hostBar }: { pageId: string | null; hostBar?: ReactNode }) {
+  const feed = useMetrics()
+  return <DashboardPageView pageId={pageId} feed={feed} hostBar={hostBar} />
+}
+
+/** A watched host's dashboard, fed by its entry on the hub stream. */
+function RemoteDashboard({ pageId, hostId }: { pageId: string | null; hostId: string }) {
+  const feed = useHostFeed(hostId)
+  return <DashboardPageView pageId={pageId} feed={feed} hostBar={<HostBar active={hostId} />} />
+}
+
 /**
+ * Picks what to show. On an instance that is not a hub — and until it has
+ * answered whether it is one — that is this machine's dashboard, exactly as
+ * before hub mode existed. On a hub it is the overview of every host, this
+ * machine, or one watched host, as the URL's `?host=` says.
+ *
  * The store providers sit above the page, so the ring buffers and the one
  * connection per engine's logs survive navigating between pages rather than
- * being rebuilt each time.
+ * being rebuilt each time. They are keyed by host: one host's history is never
+ * drawn under another's name.
  */
-function App() {
+function Shell() {
   const route = useRoute()
+  const hostParam = useHostParam()
+  const hub = useHub()
+  const pageId = route.kind === 'page' ? route.pageId : null
+
+  if (!hub.enabled) {
+    return (
+      <MetricsStoreProvider>
+        <LogStreamProvider>
+          <LocalDashboard pageId={pageId} />
+        </LogStreamProvider>
+      </MetricsStoreProvider>
+    )
+  }
+  if (hostParam === null) return <HubOverview />
 
   return (
-    <MetricsStoreProvider>
+    <MetricsStoreProvider key={hostParam}>
       <LogStreamProvider>
-        <DashboardPageView pageId={route.kind === 'page' ? route.pageId : null} />
+        {hostParam === LOCAL_HOST ? (
+          <LocalDashboard pageId={pageId} hostBar={<HostBar active={LOCAL_HOST} />} />
+        ) : (
+          <RemoteDashboard pageId={pageId} hostId={hostParam} />
+        )}
       </LogStreamProvider>
     </MetricsStoreProvider>
+  )
+}
+
+function App() {
+  return (
+    <HubProvider>
+      <Shell />
+    </HubProvider>
   )
 }
 
