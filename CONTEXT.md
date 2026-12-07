@@ -1,4 +1,4 @@
-# Spark Dashboard
+# AIEyes Dashboard
 
 A live observability tool for a DGX Spark host: what the hardware and the
 inference engines on it are doing right now. A Rust backend collects metrics and
@@ -110,7 +110,7 @@ read from the engine's launch, never from the name it serves the model under —
 whose Hugging Face avatar is the mark beside the model. A model with no known
 repo has no provider. Not a synonym for engine — one engine
 serves models from many providers, though the older
-`SPARK_DASHBOARD_PROVIDER_API_KEY` flag uses the word that way.
+`AIEYES_DASHBOARD_PROVIDER_API_KEY` flag uses the word that way.
 _Avoid_: vendor, org, publisher
 
 **GPU index**:
@@ -308,14 +308,14 @@ _Avoid_: stats file, metrics database, cache
 **State directory**:
 The one writable directory the server owns, holding `dashboards.json` and
 `retention.json`. Defaults
-to `/var/lib/spark-dashboard` — a systemd `StateDirectory=` grant, a Docker named
-volume — and moves with `--state-dir` / `SPARK_DASHBOARD_STATE_DIR`.
+to `/var/lib/aieyes-dashboard` — a systemd `StateDirectory=` grant, a Docker named
+volume — and moves with `--state-dir` / `AIEYES_DASHBOARD_STATE_DIR`.
 _Avoid_: data directory, config directory, storage path
 
 **Read-only mode**:
 What the dashboard runs in when the state directory was not writable at startup:
 reads work, writes are refused with `503`, every `/api/dashboard` response
-carries `x-spark-dashboard-read-only: true`, and a banner says so. Falling back
+carries `x-aieyes-dashboard-read-only: true`, and a banner says so. Falling back
 to browser-local storage is prohibited. Retention is loaded from the retention
 file and kept in memory from there, and a retention reset is refused like any
 other write.

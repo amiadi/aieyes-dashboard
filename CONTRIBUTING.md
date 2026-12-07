@@ -1,13 +1,13 @@
 # Contributing
 
-Thanks for your interest in spark-dashboard. This is a small focused project;
+Thanks for your interest in aieyes-dashboard. This is a small focused project;
 bug reports, clear reproductions, and targeted PRs are all welcome.
 
 ## Local setup
 
 ```bash
-git clone https://github.com/niklasfrick/spark-dashboard.git
-cd spark-dashboard
+git clone https://github.com/amiadi/aieyes-dashboard.git
+cd aieyes-dashboard
 cp dev/.env.example .env       # edit with your remote host's user/host
 ./dev/dev.sh
 ```
@@ -103,4 +103,4 @@ When filing a bug, please include:
 - What you expected vs. what happened
 - Host OS / NVIDIA driver / CUDA versions (`nvidia-smi`)
 - Which engine adapter was involved (vLLM, etc.), if any
-- A snippet from `/tmp/spark-dashboard.log` around the failure
+- A snippet from `/tmp/aieyes-dashboard.log` around the failure

@@ -1,6 +1,6 @@
 //! systemd service management subcommand.
 //!
-//! Exposes `spark-dashboard service {install,uninstall,status}` so both install
+//! Exposes `aieyes-dashboard service {install,uninstall,status}` so both install
 //! paths (`cargo install` and `deploy/host/install.sh`) share the same logic.
 //! Linux-only; stubs return a helpful error on other platforms.
 
@@ -16,11 +16,11 @@ pub enum ServiceCommand {
     },
     /// Stop and remove the systemd service + installed binary.
     Uninstall {
-        /// Also remove /etc/spark-dashboard/
+        /// Also remove /etc/aieyes-dashboard/
         #[arg(long)]
         purge: bool,
     },
-    /// Show `systemctl status spark-dashboard`.
+    /// Show `systemctl status aieyes-dashboard`.
     Status,
 }
 
@@ -37,7 +37,7 @@ pub fn dispatch(cmd: ServiceCommand) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The binary path the shipped unit file starts.
-const DEFAULT_BIN: &str = "/usr/local/bin/spark-dashboard";
+const DEFAULT_BIN: &str = "/usr/local/bin/aieyes-dashboard";
 
 /// The embedded unit with `ExecStart=` pointed at the binary actually
 /// installed, so `--prefix` reaches systemd. Arguments on the line are kept.
@@ -50,7 +50,7 @@ fn unit_for_binary(unit: &str, bin: &str) -> String {
 }
 
 /// The binary an installed unit starts: the first token after `ExecStart=`.
-/// Only a path ending in `spark-dashboard` counts, so a hand-edited unit can
+/// Only a path ending in `aieyes-dashboard` counts, so a hand-edited unit can
 /// never make `uninstall` delete some other file.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn exec_start_binary(unit: &str) -> Option<&str> {
@@ -60,7 +60,7 @@ fn exec_start_binary(unit: &str) -> Option<&str> {
         .split_whitespace()
         .next()?;
     let ours = std::path::Path::new(bin).is_absolute()
-        && std::path::Path::new(bin).file_name()? == "spark-dashboard";
+        && std::path::Path::new(bin).file_name()? == "aieyes-dashboard";
     ours.then_some(bin)
 }
 
@@ -72,14 +72,14 @@ mod linux {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    const SERVICE_NAME: &str = "spark-dashboard";
-    const SERVICE_USER: &str = "spark-dashboard";
-    const UNIT_PATH: &str = "/etc/systemd/system/spark-dashboard.service";
-    const CONFIG_DIR: &str = "/etc/spark-dashboard";
-    const CONFIG_PATH: &str = "/etc/spark-dashboard/config.env";
-    const CONFIG_EXAMPLE_PATH: &str = "/etc/spark-dashboard/config.env.example";
+    const SERVICE_NAME: &str = "aieyes-dashboard";
+    const SERVICE_USER: &str = "aieyes-dashboard";
+    const UNIT_PATH: &str = "/etc/systemd/system/aieyes-dashboard.service";
+    const CONFIG_DIR: &str = "/etc/aieyes-dashboard";
+    const CONFIG_PATH: &str = "/etc/aieyes-dashboard/config.env";
+    const CONFIG_EXAMPLE_PATH: &str = "/etc/aieyes-dashboard/config.env.example";
 
-    const UNIT_FILE: &str = include_str!("../../deploy/host/systemd/spark-dashboard.service");
+    const UNIT_FILE: &str = include_str!("../../deploy/host/systemd/aieyes-dashboard.service");
     const CONFIG_EXAMPLE: &str = include_str!("../../deploy/host/config.env.example");
 
     type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -115,7 +115,7 @@ mod linux {
         run_checked(Command::new("systemctl").args(["enable", "--now", SERVICE_NAME]))?;
 
         println!();
-        println!("spark-dashboard is installed.");
+        println!("aieyes-dashboard is installed.");
         println!("  binary:  {}", bin_dst.display());
         println!("  unit:    {UNIT_PATH}");
         println!("  config:  {CONFIG_PATH}");
@@ -174,7 +174,7 @@ mod linux {
         }
 
         println!();
-        println!("spark-dashboard is uninstalled.");
+        println!("aieyes-dashboard is uninstalled.");
         Ok(())
     }
 
@@ -237,7 +237,7 @@ mod linux {
                 "--shell",
                 "/usr/sbin/nologin",
                 "--comment",
-                "Spark Dashboard",
+                "AIEyes Dashboard",
                 SERVICE_USER,
             ]))?;
         }
@@ -340,29 +340,29 @@ mod tests {
 
     #[test]
     fn a_custom_prefix_is_what_systemd_starts() {
-        let unit = unit_for_binary(UNIT, "/opt/sd/bin/spark-dashboard");
+        let unit = unit_for_binary(UNIT, "/opt/sd/bin/aieyes-dashboard");
         assert_eq!(
             directive(&unit, "ExecStart"),
-            Some("/opt/sd/bin/spark-dashboard")
+            Some("/opt/sd/bin/aieyes-dashboard")
         );
 
-        let with_args = "[Service]\nExecStart=/usr/local/bin/spark-dashboard --port 4000\n";
+        let with_args = "[Service]\nExecStart=/usr/local/bin/aieyes-dashboard --port 4000\n";
         assert_eq!(
-            unit_for_binary(with_args, "/opt/sd/bin/spark-dashboard"),
-            "[Service]\nExecStart=/opt/sd/bin/spark-dashboard --port 4000\n"
+            unit_for_binary(with_args, "/opt/sd/bin/aieyes-dashboard"),
+            "[Service]\nExecStart=/opt/sd/bin/aieyes-dashboard --port 4000\n"
         );
     }
 
     #[test]
     fn uninstall_finds_the_binary_the_unit_starts() {
-        let unit = unit_for_binary(UNIT, "/opt/sd/bin/spark-dashboard");
+        let unit = unit_for_binary(UNIT, "/opt/sd/bin/aieyes-dashboard");
         assert_eq!(
             exec_start_binary(&unit),
-            Some("/opt/sd/bin/spark-dashboard")
+            Some("/opt/sd/bin/aieyes-dashboard")
         );
         assert_eq!(
-            exec_start_binary("ExecStart=/usr/bin/spark-dashboard --port 4000"),
-            Some("/usr/bin/spark-dashboard")
+            exec_start_binary("ExecStart=/usr/bin/aieyes-dashboard --port 4000"),
+            Some("/usr/bin/aieyes-dashboard")
         );
     }
 
@@ -370,7 +370,7 @@ mod tests {
     fn uninstall_ignores_a_unit_that_names_some_other_file() {
         assert_eq!(exec_start_binary("[Service]\nType=simple\n"), None);
         assert_eq!(exec_start_binary("ExecStart=/usr/bin/python3 app.py"), None);
-        assert_eq!(exec_start_binary("ExecStart=spark-dashboard"), None);
+        assert_eq!(exec_start_binary("ExecStart=aieyes-dashboard"), None);
     }
 
     #[test]

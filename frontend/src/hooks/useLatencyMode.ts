@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { parseLatencyMode, serializeLatencyMode, type LatencyMode } from '@/lib/latencyMode'
 
-const LATENCY_MODE_STORAGE_KEY = 'spark-dashboard:latency-mode'
+const LATENCY_MODE_STORAGE_KEY = 'aieyes-dashboard:latency-mode'
 
 /**
  * Which latency statistic the dashboard shows — average, or one of the

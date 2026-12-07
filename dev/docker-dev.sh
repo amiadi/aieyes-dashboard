@@ -6,8 +6,8 @@
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IMAGE_NAME="spark-dashboard"
-GHCR_IMAGE="ghcr.io/niklasfrick/spark-dashboard"
+IMAGE_NAME="aieyes-dashboard"
+GHCR_IMAGE="ghcr.io/amiadi/aieyes-dashboard"
 GHCR_TAG="dev"
 
 usage() {
@@ -33,7 +33,7 @@ Modes (exactly one required):
                         remote and 'docker compose pull && up -d'. Mirrors the
                         eventual release path (multi-arch GHCR images). Requires
                         'gh auth token' or GHCR_PAT in the environment, and
-                        SPARK_DASHBOARD_IMAGE=${GHCR_IMAGE}:${GHCR_TAG} in the
+                        AIEYES_DASHBOARD_IMAGE=${GHCR_IMAGE}:${GHCR_TAG} in the
                         remote .env so compose pulls the pushed tag.
 
   --logs                Tail logs from the running container on the remote.
@@ -46,7 +46,7 @@ Environment (read from repo-root .env, same as dev/dev.sh):
 
   DEPLOY_USER  SSH user on the remote host
   DEPLOY_HOST  Hostname or IP of the remote host
-  DEPLOY_DIR   Project path on the remote host (default 'spark-dashboard')
+  DEPLOY_DIR   Project path on the remote host (default 'aieyes-dashboard')
   DOCKER_GID   Host docker group GID for socket access in compose. Set this to
                the REMOTE host's GID (getent group docker | cut -d: -f3) since
                .env is rsynced to the remote for --deploy-remote.
@@ -98,14 +98,14 @@ fi
 # DEPLOY_* canonical; SPARK_* accepted as legacy aliases (matches dev.sh).
 : "${DEPLOY_USER:=${SPARK_USER:-}}"
 : "${DEPLOY_HOST:=${SPARK_HOST:-}}"
-: "${DEPLOY_DIR:=${SPARK_DIR:-spark-dashboard}}"
+: "${DEPLOY_DIR:=${SPARK_DIR:-aieyes-dashboard}}"
 DEPLOY_DIR="${DEPLOY_DIR#\~/}"
 DEPLOY_DIR="${DEPLOY_DIR/#$HOME\//}"
 REMOTE="${DEPLOY_USER:-}@${DEPLOY_HOST:-}"
 # Host port the dashboard is reachable on. In the default host-network mode this
-# is the port the app binds directly; set SPARK_DASHBOARD_PORT in .env to move it
+# is the port the app binds directly; set AIEYES_DASHBOARD_PORT in .env to move it
 # (e.g. off :3000 when a cargo-installed instance already owns that port).
-DASH_PORT="${SPARK_DASHBOARD_PORT:-3000}"
+DASH_PORT="${AIEYES_DASHBOARD_PORT:-3000}"
 
 needs_remote() {
     : "${DEPLOY_USER:?Set DEPLOY_USER in .env}"
@@ -159,7 +159,7 @@ deploy_remote() {
         \$compose ps
         echo
         echo '--- recent logs ---'
-        \$compose logs --tail=20 spark-dashboard || true
+        \$compose logs --tail=20 aieyes-dashboard || true
     "
     echo "==> Done. Dashboard: http://${DEPLOY_HOST}:${DASH_PORT}"
     echo "    Health check: docker inspect $IMAGE_NAME --format '{{.State.Health.Status}}'"
@@ -175,7 +175,7 @@ deploy_ghcr() {
         exit 2
     fi
     echo "==> Logging into ghcr.io"
-    echo "${GHCR_PAT}" | docker login ghcr.io -u "$(gh api user --jq .login 2>/dev/null || echo niklasfrick)" --password-stdin
+    echo "${GHCR_PAT}" | docker login ghcr.io -u "$(gh api user --jq .login 2>/dev/null || echo amiadi)" --password-stdin
 
     echo "==> Building multi-arch image and pushing to ${GHCR_IMAGE}:${GHCR_TAG}"
     docker buildx build \
@@ -198,7 +198,7 @@ deploy_ghcr() {
 
 remote_logs() {
     needs_remote
-    ssh "${REMOTE}" "cd '${DEPLOY_DIR}' && docker compose --env-file .env -f deploy/docker/docker-compose.yml logs -f --tail=100 spark-dashboard"
+    ssh "${REMOTE}" "cd '${DEPLOY_DIR}' && docker compose --env-file .env -f deploy/docker/docker-compose.yml logs -f --tail=100 aieyes-dashboard"
 }
 
 remote_down() {

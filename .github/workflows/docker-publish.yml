@@ -1,18 +1,18 @@
 name: Publish container image
 
 # Builds and publishes the multi-arch container image to GHCR on release-please
-# tags (spark-dashboard-vX.Y.Z). Each arch builds natively on its own runner
+# tags (aieyes-dashboard-vX.Y.Z). Each arch builds natively on its own runner
 # (no QEMU) and pushes by digest; a final job merges them into one manifest list
 # tagged :vX.Y.Z, :vX.Y, and :latest.
 on:
   push:
     tags:
-      - "spark-dashboard-v*"
+      - "aieyes-dashboard-v*"
   workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: niklasfrick/spark-dashboard
+  IMAGE_NAME: amiadi/aieyes-dashboard
 
 jobs:
   build:
@@ -99,10 +99,10 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          # release-please tags look like spark-dashboard-v0.10.0 → :v0.10.0, :v0.10
+          # release-please tags look like aieyes-dashboard-v0.10.0 → :v0.10.0, :v0.10
           tags: |
-            type=match,pattern=spark-dashboard-(v\d+\.\d+\.\d+),group=1
-            type=match,pattern=spark-dashboard-(v\d+\.\d+),group=1
+            type=match,pattern=aieyes-dashboard-(v\d+\.\d+\.\d+),group=1
+            type=match,pattern=aieyes-dashboard-(v\d+\.\d+),group=1
             type=raw,value=latest
 
       - name: Create manifest list and push

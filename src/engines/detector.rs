@@ -2146,11 +2146,11 @@ pub async fn detect_docker_engines() -> Vec<DetectedEngine> {
         Err(e) => {
             // Elevated to info: if multi-instance containerized vLLM isn't being
             // picked up, the operator needs to know Docker discovery failed.
-            // Common cause: spark-dashboard user not in `docker` group, or the
+            // Common cause: aieyes-dashboard user not in `docker` group, or the
             // service was started before that group change took effect
-            // (`sudo systemctl restart spark-dashboard` usually fixes it).
+            // (`sudo systemctl restart aieyes-dashboard` usually fixes it).
             tracing::info!(
-                "Docker detection unavailable (is spark-dashboard in the `docker` group \
+                "Docker detection unavailable (is aieyes-dashboard in the `docker` group \
                  and is the socket at /var/run/docker.sock?): {}",
                 e
             );
@@ -3283,7 +3283,8 @@ mod tests {
     /// scan skips its own pid, and still reads the same line under another.
     #[test]
     fn scan_skips_the_dashboards_own_process() {
-        let line = "spark-dashboard --port 39420 --engine vllm --engine-url http://127.0.0.1:39500";
+        let line =
+            "aieyes-dashboard --port 39420 --engine vllm --engine-url http://127.0.0.1:39500";
         let own = std::process::id();
         assert!(scan(&[(own, None, line)]).is_empty());
         assert_eq!(scan(&[(own + 1, None, line)]).len(), 1);

@@ -58,7 +58,7 @@ describe('useSloSettings', () => {
     act(() => {
       result.current.setThresholds({ ttftMs: 100, itlMs: 10, e2eMs: 1000, tpotMs: 20 })
     })
-    expect(window.localStorage.getItem(`spark-dashboard:slo:${ENGINE}:${MODEL}`))
+    expect(window.localStorage.getItem(`aieyes-dashboard:slo:${ENGINE}:${MODEL}`))
       .not.toBeNull()
 
     act(() => {
@@ -66,13 +66,13 @@ describe('useSloSettings', () => {
     })
     expect(result.current.thresholds).toEqual(DEFAULT_SLO)
     expect(result.current.isCustomized).toBe(false)
-    expect(window.localStorage.getItem(`spark-dashboard:slo:${ENGINE}:${MODEL}`))
+    expect(window.localStorage.getItem(`aieyes-dashboard:slo:${ENGINE}:${MODEL}`))
       .toBeNull()
   })
 
   it('discards corrupt stored JSON and falls back to defaults', () => {
     window.localStorage.setItem(
-      `spark-dashboard:slo:${ENGINE}:${MODEL}`,
+      `aieyes-dashboard:slo:${ENGINE}:${MODEL}`,
       '{ this is not valid json',
     )
     const { result } = renderHook(() => useSloSettings(ENGINE, MODEL))
@@ -81,7 +81,7 @@ describe('useSloSettings', () => {
 
   it('rejects stored values that are not positive finite numbers', () => {
     window.localStorage.setItem(
-      `spark-dashboard:slo:${ENGINE}:${MODEL}`,
+      `aieyes-dashboard:slo:${ENGINE}:${MODEL}`,
       JSON.stringify({ ttftMs: -1, itlMs: 50, e2eMs: 5000, tpotMs: 50 }),
     )
     const { result } = renderHook(() => useSloSettings(ENGINE, MODEL))
@@ -93,7 +93,7 @@ describe('useSloSettings', () => {
     // customized TTFT/ITL/E2E. The blob must still load (not be discarded)
     // and tpotMs must fall back to the default.
     window.localStorage.setItem(
-      `spark-dashboard:slo:${ENGINE}:${MODEL}`,
+      `aieyes-dashboard:slo:${ENGINE}:${MODEL}`,
       JSON.stringify({ ttftMs: 250, itlMs: 25, e2eMs: 3000 }),
     )
     const { result } = renderHook(() => useSloSettings(ENGINE, MODEL))
@@ -108,7 +108,7 @@ describe('useSloSettings', () => {
 
   it('rejects a stored blob whose explicit tpotMs is invalid', () => {
     window.localStorage.setItem(
-      `spark-dashboard:slo:${ENGINE}:${MODEL}`,
+      `aieyes-dashboard:slo:${ENGINE}:${MODEL}`,
       JSON.stringify({ ttftMs: 500, itlMs: 50, e2eMs: 5000, tpotMs: -5 }),
     )
     const { result } = renderHook(() => useSloSettings(ENGINE, MODEL))

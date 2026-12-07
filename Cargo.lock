@@ -18,6 +18,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "aieyes-dashboard"
+version = "0.18.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bollard",
+ "clap",
+ "futures-util",
+ "mime_guess",
+ "nvml-wrapper",
+ "procfs",
+ "prometheus-parse",
+ "reqwest",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2096,31 +2121,6 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "spark-dashboard"
-version = "0.18.0"
-dependencies = [
- "async-trait",
- "axum",
- "bollard",
- "clap",
- "futures-util",
- "mime_guess",
- "nvml-wrapper",
- "procfs",
- "prometheus-parse",
- "reqwest",
- "rust-embed",
- "serde",
- "serde_json",
- "sysinfo",
- "tempfile",
- "tokio",
- "tokio-tungstenite 0.30.0",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

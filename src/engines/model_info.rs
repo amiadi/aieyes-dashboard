@@ -199,6 +199,21 @@ fn format_tensor_type(params: &std::collections::HashMap<String, u64>) -> Option
     params.keys().next().cloned()
 }
 
+/// Set by `--offline`: no request to Hugging Face is ever made. For a host
+/// in a network with no internet, where every lookup would only wait out its
+/// timeout and log a warning.
+static OFFLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turns every Hugging Face lookup off (model metadata and provider avatars).
+pub fn set_offline(offline: bool) {
+    OFFLINE.store(offline, std::sync::atomic::Ordering::Relaxed);
+    HF_AVATARS.set_offline(offline);
+}
+
+fn offline() -> bool {
+    OFFLINE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Cooldown between HF API retries after a failed request.
 const HF_RETRY_COOLDOWN: Duration = Duration::from_secs(60);
 
@@ -242,6 +257,9 @@ async fn fetch_hf_model_info(
     // that `normalize_model_id` could not map back to a repo id) is not
     // an HF repo either.
     if !model_id.contains('/') || model_id.starts_with(['/', '.', '~']) {
+        return None;
+    }
+    if offline() {
         return None;
     }
 
@@ -424,6 +442,8 @@ pub(crate) fn hf_org_of(id: &str) -> Option<String> {
 pub(crate) struct AvatarCache {
     base: String,
     orgs: std::sync::Mutex<HashMap<String, AvatarState>>,
+    /// `--offline`: answer every org with no avatar, without asking.
+    offline: std::sync::atomic::AtomicBool,
 }
 
 enum AvatarState {
@@ -451,13 +471,22 @@ impl AvatarCache {
         Self {
             base: base.to_string(),
             orgs: std::sync::Mutex::default(),
+            offline: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    pub(crate) fn set_offline(&self, offline: bool) {
+        self.offline
+            .store(offline, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The avatar URL of HF org (or user) `org`, `None` when it has none or it
     /// is not known yet. Never waits on the network: an org neither known,
     /// nor in flight, nor cooling down starts one lookup in the background.
     pub(crate) fn avatar(self: &Arc<Self>, org: &str) -> Option<String> {
+        if self.offline.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
         let mut orgs = self.orgs.lock().unwrap_or_else(|e| e.into_inner());
         let failed_before = match orgs.get(org) {
             Some(AvatarState::Known(avatar)) => return avatar.clone(),
@@ -991,6 +1020,17 @@ mod tests {
 
     /// A failure is not cached as a miss: it cools down that org alone, and
     /// once the cooldown has passed the org is looked up again.
+    #[tokio::test]
+    async fn an_offline_avatar_cache_never_looks_anything_up() {
+        let cache = Arc::new(AvatarCache::new("http://127.0.0.1:9"));
+        cache.set_offline(true);
+        assert_eq!(cache.avatar("Qwen"), None);
+        assert!(cache.orgs.lock().unwrap().is_empty(), "no lookup started");
+        cache.set_offline(false);
+        assert_eq!(cache.avatar("Qwen"), None);
+        assert!(!cache.orgs.lock().unwrap().is_empty(), "a lookup started");
+    }
+
     #[tokio::test]
     async fn avatar_failure_cools_down_its_own_org_only() {
         use super::super::test_server::TestServer;

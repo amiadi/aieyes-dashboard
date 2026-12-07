@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # demo-load.sh — drive realistic multi-turn chat traffic against
 # OpenAI-compatible LLM endpoints (vLLM, llama.cpp server, TGI, etc.)
-# so the spark-dashboard has something interesting to display.
+# so the aieyes-dashboard has something interesting to display.
 #
 # Usage:
 #   dev/demo-load.sh [options] <endpoint> [endpoint ...]
@@ -415,7 +415,7 @@ RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/spark-demo-load.XXXXXX")
 export RUN_DIR
 START_EPOCH=$(date +%s)
 
-echo "spark-dashboard demo load"
+echo "aieyes-dashboard demo load"
 echo "  workers per (endpoint, model): $CONVS"
 echo "  turns per conversation:         $TURNS"
 echo "  max_tokens / temperature:       $MAX_TOKENS / $TEMPERATURE"

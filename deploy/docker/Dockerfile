@@ -64,14 +64,14 @@ FROM gcr.io/distroless/cc-debian13:nonroot AS runtime
 # docker-publish workflow / docker-compose build args).
 ARG VCS_REF=""
 ARG VERSION=""
-LABEL org.opencontainers.image.source="https://github.com/niklasfrick/spark-dashboard" \
+LABEL org.opencontainers.image.source="https://github.com/amiadi/aieyes-dashboard" \
     org.opencontainers.image.licenses="MIT" \
-    org.opencontainers.image.title="spark-dashboard" \
+    org.opencontainers.image.title="aieyes-dashboard" \
     org.opencontainers.image.description="Real-time hardware and LLM inference monitoring for Linux hosts with NVIDIA GPUs" \
     org.opencontainers.image.revision="${VCS_REF}" \
     org.opencontainers.image.version="${VERSION}"
 
-COPY --from=builder /app/target/release/spark-dashboard /usr/local/bin/spark-dashboard
+COPY --from=builder /app/target/release/aieyes-dashboard /usr/local/bin/aieyes-dashboard
 
 # State directory for the dashboard configuration document, matching the
 # binary's default --state-dir. It must exist *in the image*, owned by the
@@ -80,7 +80,7 @@ COPY --from=builder /app/target/release/spark-dashboard /usr/local/bin/spark-das
 # image lacks it — unwritable for uid 65532, with no shell here to chown it
 # after the fact. See docker.md, "Saved dashboards". Numeric uid:gid so the copy
 # does not depend on the base image's /etc/passwd.
-COPY --from=builder --chown=65532:65532 --chmod=750 /state /var/lib/spark-dashboard
+COPY --from=builder --chown=65532:65532 --chmod=750 /state /var/lib/aieyes-dashboard
 
 # Already uid 65532 via the :nonroot tag; stated explicitly for clarity. NVML,
 # /proc, and the docker socket all work non-root given the device/group access
@@ -89,8 +89,8 @@ USER nonroot
 EXPOSE 3000
 
 # Liveness probe against /healthz. Distroless has no shell or wget, so this execs
-# the binary's own `healthcheck` subcommand, which reads SPARK_DASHBOARD_PORT.
+# the binary's own `healthcheck` subcommand, which reads AIEYES_DASHBOARD_PORT.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-    CMD ["/usr/local/bin/spark-dashboard", "healthcheck"]
+    CMD ["/usr/local/bin/aieyes-dashboard", "healthcheck"]
 
-ENTRYPOINT ["/usr/local/bin/spark-dashboard"]
+ENTRYPOINT ["/usr/local/bin/aieyes-dashboard"]

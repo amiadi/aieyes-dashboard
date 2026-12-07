@@ -24,3 +24,4 @@ Thumbs.db
 .gstack/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+/dist/

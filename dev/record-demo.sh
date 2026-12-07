@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Records the README demo from `spark-dashboard --demo`.
+# Records the README demo from `aieyes-dashboard --demo`.
 #
 #   ./dev/record-demo.sh                      # stamp from Cargo.toml's version
 #   DEMO_VERSION=0.18.0 ./dev/record-demo.sh  # stamp for the release it ships in
@@ -7,7 +7,7 @@
 # Builds the frontend and the backend, starts a demo server on 127.0.0.1:3001
 # with a throwaway state dir, drives it with frontend/scripts/record-demo.mjs
 # (Playwright), and turns its frames into
-# docs/spark-dashboard-demo-X-Y-Z.{gif,mp4}. Older demo files in docs/ are
+# docs/aieyes-dashboard-demo-X-Y-Z.{gif,mp4}. Older demo files in docs/ are
 # deleted and the README's image link is pointed at the new GIF.
 #
 # Needs ffmpeg, Playwright's chromium (`cd frontend && npx playwright install
@@ -35,12 +35,12 @@ command -v cargo >/dev/null 2>&1 || die "cargo not found."
 command -v curl >/dev/null 2>&1 || die "curl not found."
 
 # Fail fast, before building anything: the README must have a link to rewrite.
-grep -Eq '\./docs/spark-dashboard-demo-[0-9]+-[0-9]+-[0-9]+\.gif' "$ROOT/README.md" ||
-  die "README.md has no ./docs/spark-dashboard-demo-X-Y-Z.gif image link to rewrite."
+grep -Eq '\./docs/aieyes-dashboard-demo-[0-9]+-[0-9]+-[0-9]+\.gif' "$ROOT/README.md" ||
+  die "README.md has no ./docs/aieyes-dashboard-demo-X-Y-Z.gif image link to rewrite."
 
 # A dev .env or shell must not leak simulated GPUs, a poll interval or a GPU
 # pin into the recording; the demo has to look the same on every machine.
-unset SPARK_DASHBOARD_SIMULATE_GPUS SPARK_DASHBOARD_POLL_INTERVAL SPARK_DASHBOARD_GPU_INDEX
+unset AIEYES_DASHBOARD_SIMULATE_GPUS AIEYES_DASHBOARD_POLL_INTERVAL AIEYES_DASHBOARD_GPU_INDEX
 
 # ── Version stamp ────────────────────────────────────────────────────────────
 if [[ -n "${DEMO_VERSION:-}" ]]; then
@@ -50,8 +50,8 @@ else
 fi
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version '$version' is not X.Y.Z (set DEMO_VERSION to override)."
 stamp="${version//./-}"
-gif_rel="docs/spark-dashboard-demo-${stamp}.gif"
-mp4_rel="docs/spark-dashboard-demo-${stamp}.mp4"
+gif_rel="docs/aieyes-dashboard-demo-${stamp}.gif"
+mp4_rel="docs/aieyes-dashboard-demo-${stamp}.mp4"
 
 # Any HTTP answer at all (even a 404) means the port is taken.
 if curl -sS -o /dev/null --max-time 2 "${URL}/healthz" 2>/dev/null; then
@@ -86,7 +86,7 @@ step "Building the backend (release)"
 
 # ── Server ───────────────────────────────────────────────────────────────────
 step "Starting the demo server on ${URL}"
-"${CARGO_TARGET_DIR:-$ROOT/target}/release/spark-dashboard" --demo --bind 127.0.0.1 --port "$PORT" \
+"${CARGO_TARGET_DIR:-$ROOT/target}/release/aieyes-dashboard" --demo --bind 127.0.0.1 --port "$PORT" \
   --state-dir "$work_dir/state" >"$work_dir/server.log" 2>&1 &
 server_pid=$!
 # The recorder starts capturing a fixed time after this, so the charts (about
@@ -143,7 +143,7 @@ fi
 
 # ── Publish into the repo ────────────────────────────────────────────────────
 step "Replacing the demo files in docs/"
-for old in "$ROOT"/docs/spark-dashboard-demo-*.gif "$ROOT"/docs/spark-dashboard-demo-*.mp4; do
+for old in "$ROOT"/docs/aieyes-dashboard-demo-*.gif "$ROOT"/docs/aieyes-dashboard-demo-*.mp4; do
   [[ -e "$old" ]] || continue
   rm -f "$old"
   # A re-recording of the same version is a replacement, not a removal.
@@ -154,7 +154,7 @@ mv "$work_dir/demo.gif" "$ROOT/$gif_rel"
 mv "$work_dir/demo.mp4" "$ROOT/$mp4_rel"
 
 step "Pointing README.md at the new GIF"
-sed -i.bak -E "s#\./docs/spark-dashboard-demo-[0-9]+-[0-9]+-[0-9]+\.gif#./${gif_rel}#" "$ROOT/README.md"
+sed -i.bak -E "s#\./docs/aieyes-dashboard-demo-[0-9]+-[0-9]+-[0-9]+\.gif#./${gif_rel}#" "$ROOT/README.md"
 rm -f "$ROOT/README.md.bak"
 grep -q "(./${gif_rel})" "$ROOT/README.md" || die "the README.md link was not rewritten."
 

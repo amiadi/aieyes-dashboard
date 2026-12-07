@@ -238,7 +238,7 @@ function EmptyStream({ status }: { status: LogStream['status'] }) {
       {status === 'connecting' && 'Connecting...'}
       {status === 'reconnecting' && 'Connection lost — reconnecting…'}
       {status === 'unavailable' &&
-        'Log viewer not enabled on this server — start the dashboard with --enable-log-viewer (or SPARK_DASHBOARD_ENABLE_LOG_VIEWER=1).'}
+        'Log viewer not enabled on this server — start the dashboard with --enable-log-viewer (or AIEYES_DASHBOARD_ENABLE_LOG_VIEWER=1).'}
     </div>
   )
 }

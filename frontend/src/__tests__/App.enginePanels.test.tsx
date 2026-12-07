@@ -987,7 +987,7 @@ describe('an engine that does not report a panel’s metric group', () => {
   })
 
   it('shows the mean, labelled as the mean, in a percentile mode on a means-only engine', async () => {
-    window.localStorage.setItem('spark-dashboard:latency-mode', 'p95')
+    window.localStorage.setItem('aieyes-dashboard:latency-mode', 'p95')
     const fetchMock = serveConfiguration({
       document: storedDocument([
         { id: 'latency', type: 'engine-latency', geometry: { x: 0, y: 0, w: 6, h: 4 } },
@@ -1026,7 +1026,7 @@ describe('an engine that does not report a panel’s metric group', () => {
 
   it('keeps percentile headings on an engine that reports percentiles', async () => {
     // vLLM's own behavior in a percentile mode, pinned beside the fallback.
-    window.localStorage.setItem('spark-dashboard:latency-mode', 'p95')
+    window.localStorage.setItem('aieyes-dashboard:latency-mode', 'p95')
     const fetchMock = serveConfiguration({
       document: storedDocument([
         { id: 'latency', type: 'engine-latency', geometry: { x: 0, y: 0, w: 6, h: 4 } },
@@ -1198,7 +1198,7 @@ describe('a tile whose metric group is not reported', () => {
     // Hibana computes a TTFT p50 and p95 itself, with no mean and no
     // histogram behind them: no p99, buckets or goodput.
     const hibana = { ...declaring(ALPHA, HIBANA_GROUPS), engine_type: 'Hibana' as const }
-    window.localStorage.setItem('spark-dashboard:latency-mode', 'p95')
+    window.localStorage.setItem('aieyes-dashboard:latency-mode', 'p95')
     await showEngine(hibana)
 
     const latency = region('Latency')
@@ -1225,7 +1225,7 @@ describe('a tile whose metric group is not reported', () => {
   it.each(['p99', 'avg'] as const)(
     'says a Hibana-shaped engine does not report its TTFT %s, rather than show another statistic',
     async (mode) => {
-      window.localStorage.setItem('spark-dashboard:latency-mode', mode)
+      window.localStorage.setItem('aieyes-dashboard:latency-mode', mode)
       await showEngine({ ...declaring(ALPHA, HIBANA_GROUPS), engine_type: 'Hibana' })
 
       const latency = region('Latency')
@@ -1286,7 +1286,7 @@ describe('a tile whose metric group is not reported', () => {
     ['avg', 'ITL'],
     ['p95', 'ITL mean'],
   ])('shows a llama.cpp-shaped engine’s ITL mean in %s, and says the rest is not reported', async (mode, itlLabel) => {
-    window.localStorage.setItem('spark-dashboard:latency-mode', mode)
+    window.localStorage.setItem('aieyes-dashboard:latency-mode', mode)
     await showEngine(llamaCpp())
 
     const latency = region('Latency')
@@ -1410,7 +1410,7 @@ describe('a tile whose metric group is not reported', () => {
   it('still dashes a figure of a reported group that has no value yet', async () => {
     // "Not yet" and "not reported" side by side: the ITL percentiles are
     // reported and have no sample, TPOT is not reported at all.
-    window.localStorage.setItem('spark-dashboard:latency-mode', 'p95')
+    window.localStorage.setItem('aieyes-dashboard:latency-mode', 'p95')
     await showEngine(declaring(ALPHA, SGLANG_GROUPS, { itl_percentiles: null }))
 
     const latency = region('Latency')
@@ -1422,7 +1422,7 @@ describe('a tile whose metric group is not reported', () => {
 
   it('applies the latency mode to each latency on its own', async () => {
     // Percentiles for TTFT, only a mean for ITL, nothing for E2E or TPOT.
-    window.localStorage.setItem('spark-dashboard:latency-mode', 'p95')
+    window.localStorage.setItem('aieyes-dashboard:latency-mode', 'p95')
     await showEngine(declaring(ALPHA, ['TtftPercentiles', 'TtftMean', 'ItlMean']))
 
     const latency = region('Latency')
