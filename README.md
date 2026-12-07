@@ -607,6 +607,10 @@ stand-in Ollama/OpenAI engine) and `aieyes-dashboard loadtest` (concurrent
 streaming clients, TTFT and total-time percentiles, `--compare` for direct vs.
 proxied). See [the air-gapped test guide](docs/guides/airgap-load-testing.md).
 
+To try it all on one machine (Ollama and the dashboard both in Docker, UI on
+the LAN at port 3333, VS Code through the proxy), follow
+[the single-host quick start](docs/guides/single-host-docker.md).
+
 ### Air-gapped networks (`--offline`)
 
 `--offline` (`AIEYES_DASHBOARD_OFFLINE=1`) stops every request to the
