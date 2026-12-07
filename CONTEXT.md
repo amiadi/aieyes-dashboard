@@ -37,6 +37,20 @@ still works as before. See
 [ADR-0006](./docs/adr/0006-a-hub-watches-agents.md).
 _Avoid_: master, aggregator, central server
 
+**Session proxy**:
+A listener an agent runs with `--proxy LISTEN=UPSTREAM` in front of one engine,
+forwarding every request unchanged and accounting each inference request to its
+client. Clients point at the proxy's port instead of the engine's. See
+[ADR-0007](./docs/adr/0007-sessions-are-counted-by-a-pass-through-proxy.md).
+_Avoid_: gateway, load balancer, middleware
+
+**Session**:
+One client source IP as the session proxy sees it: every request from that
+address until it has been quiet for the expiry time. **Active** while a request
+is in flight or one was sent within the idle time. The engines have no sessions
+of their own; this is the dashboard's definition.
+_Avoid_: connection, user, conversation
+
 **Engine**:
 An inference server on the host, detected by process scan or the Docker API and
 polled for metrics over its own API. Identified to the backend by its
