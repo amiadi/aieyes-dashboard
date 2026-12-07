@@ -519,6 +519,36 @@ curl -X DELETE localhost:3000/api/dashboard                # reset
 
 Unmatched paths under `/api` return `404` rather than the app shell.
 
+### Watching many hosts (`--hub`)
+
+Run the dashboard as usual on every physical GPU host — on the host itself, not
+inside the engine containers: it reads the GPUs and finds the Ollama/vLLM
+containers through Docker. That instance is the host's **agent**. Then start one
+more instance as a **hub** and tell it where the agents are:
+
+```bash
+spark-dashboard --hub \
+  --hub-host "H200=http://10.0.0.5:3000" \
+  --hub-host "A6000=http://10.0.0.6:3000"
+```
+
+Hosts named with `--hub-host` (or `SPARK_DASHBOARD_HUB_HOSTS`, comma-separated)
+are always watched and cannot be removed from the UI. Any number of further
+hosts can be added and removed at runtime; they are kept in
+`<state-dir>/hosts.json`:
+
+| Method   | Path              | Body / result                                                            |
+| -------- | ----------------- | ------------------------------------------------------------------------ |
+| `GET`    | `/api/hosts`      | `[{id, name, url, pinned}]`; `404` when the instance is not a hub        |
+| `POST`   | `/api/hosts`      | `{"name": "...", "url": "http://host:port"}` → `201` with the entry      |
+| `DELETE` | `/api/hosts/{id}` | `204`; `409` for a pinned host; `404` for an unknown one                 |
+
+`/ws/hub` streams, once per poll interval, every host with its link status
+(`connecting`, `online`, `stale` — no data for 10 s, `offline` — with the
+reason) and its latest snapshot in the same format as `/ws`. The hub retries a
+lost agent forever, backing off to 30 s. Agent URLs are plain `http://`; the
+hub and agents are expected to share a private network.
+
 ### Per-model retention
 
 The token totals, request totals, latency means and percentiles, SLO goodput
