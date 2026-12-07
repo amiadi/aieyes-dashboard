@@ -2,8 +2,11 @@
 #
 # Builds the air-gapped installation bundle on a machine WITH internet access.
 #
-#   ./deploy/airgap/build-bundle.sh                # binary bundle
-#   ./deploy/airgap/build-bundle.sh --with-docker  # also save the Docker image
+#   ./deploy/airgap/build-bundle.sh                 # binary bundle
+#   ./deploy/airgap/build-bundle.sh --with-compose  # + docker-compose.yml and
+#                                                   #   compose.env.example
+#   ./deploy/airgap/build-bundle.sh --with-docker   # + the saved Docker image
+#                                                   #   (implies --with-compose)
 #
 # Output: dist/aieyes-dashboard-airgap-<version>-<arch>.tar.gz plus a .sha256
 # file next to it. Carry both into the air-gapped network, then follow
@@ -18,15 +21,21 @@ set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WITH_DOCKER=0
+WITH_COMPOSE=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --with-docker)
             WITH_DOCKER=1
+            WITH_COMPOSE=1
+            shift
+            ;;
+        --with-compose)
+            WITH_COMPOSE=1
             shift
             ;;
         -h|--help)
-            sed -n '2,15p' "$0"
+            sed -n '2,18p' "$0"
             exit 0
             ;;
         *)
@@ -75,7 +84,13 @@ if [[ $WITH_DOCKER -eq 1 ]]; then
     echo "==> Building and saving the Docker image"
     docker build -f deploy/docker/Dockerfile -t "aieyes-dashboard:${VERSION}" .
     docker save "aieyes-dashboard:${VERSION}" | gzip > "$STAGE/aieyes-dashboard-image-${VERSION}.tar.gz"
-    install -m 0644 deploy/docker/docker-compose.yml "$STAGE/docker-compose.yml"
+fi
+
+if [[ $WITH_COMPOSE -eq 1 ]]; then
+    echo "==> Adding the Docker Compose file"
+    install -m 0644 deploy/airgap/docker-compose.yml "$STAGE/docker-compose.yml"
+    sed "s/__VERSION__/${VERSION}/" deploy/airgap/compose.env.example > "$STAGE/compose.env.example"
+    chmod 0644 "$STAGE/compose.env.example"
 fi
 
 echo "==> Checksums"
