@@ -4,6 +4,7 @@ mod config_store;
 #[cfg(test)]
 mod deploy_files;
 mod engines;
+mod hub;
 mod metrics;
 mod server;
 mod ws;
@@ -196,6 +197,32 @@ struct RunArgs {
     #[arg(long, env = "SPARK_DASHBOARD_PROVIDER_API_KEY")]
     provider_api_key: Option<String>,
 
+    /// Run as a hub: watch other dashboard instances (agents) and serve all
+    /// of them together on /ws/hub, alongside this host's own dashboard.
+    ///
+    /// Hosts are added at runtime through /api/hosts and kept in the state
+    /// directory, or named here with --hub-host. Implied by --hub-host.
+    #[arg(
+        long,
+        env = "SPARK_DASHBOARD_HUB",
+        value_parser = clap::builder::BoolishValueParser::new(),
+        num_args = 0..=1,
+        default_value_t = false,
+        default_missing_value = "true"
+    )]
+    hub: bool,
+
+    /// A host for the hub to watch, as NAME=URL, where URL is the agent's
+    /// dashboard address (http://host:port). Repeat, or separate with commas.
+    /// Hosts named here cannot be removed from the UI.
+    #[arg(
+        long,
+        value_name = "NAME=URL",
+        env = "SPARK_DASHBOARD_HUB_HOSTS",
+        value_delimiter = ','
+    )]
+    hub_host: Vec<String>,
+
     /// Enable the experimental log viewer at /ws/logs (Linux only).
     ///
     /// When set, the dashboard streams container logs from the Docker daemon
@@ -364,10 +391,13 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
         );
     }
 
+    let hub = start_hub(&args, state_dir, config.is_read_only()).await?;
+
     let app = server::create_router(server::AppState {
         metrics_tx: tx,
         config,
         retention,
+        hub,
     });
 
     let addr = format!("{}:{}", args.bind, args.port);
@@ -386,6 +416,35 @@ async fn run_server_inner(args: RunArgs) -> Result<(), Box<dyn std::error::Error
         Err(err) => err.to_string(),
     };
     Err(format!("{task} task ended ({reason}), exiting").into())
+}
+
+/// Starts hub mode when `--hub` or any `--hub-host` asks for it.
+async fn start_hub(
+    args: &RunArgs,
+    state_dir: &std::path::Path,
+    read_only: bool,
+) -> Result<Option<Arc<hub::Hub>>, Box<dyn std::error::Error>> {
+    if !args.hub && args.hub_host.is_empty() {
+        return Ok(None);
+    }
+    let pinned = args
+        .hub_host
+        .iter()
+        .map(|spec| hub::registry::parse_pinned(spec))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| format!("--hub-host: {err}"))?;
+    let registry = Arc::new(hub::registry::Registry::open(state_dir, read_only, pinned).await);
+    tracing::info!(
+        "Hub mode: watching {} host(s); all hosts at /ws/hub",
+        registry.list().await.len()
+    );
+    let hub = hub::Hub::new(registry);
+    tokio::spawn(hub.clone().supervise());
+    tokio::spawn(
+        hub.clone()
+            .broadcast_every(std::time::Duration::from_millis(args.poll_interval)),
+    );
+    Ok(Some(hub))
 }
 
 /// How often retention is stored.

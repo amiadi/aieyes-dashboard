@@ -58,3 +58,21 @@ async fn handle_socket(mut socket: WebSocket, tx: broadcast::Sender<String>) {
         }
     }
 }
+
+/// `/ws/hub`: every watched host's latest snapshot, once per poll interval.
+/// Not found when the instance is not a hub.
+pub async fn hub_ws_handler(
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+    State(state): State<crate::server::AppState>,
+) -> Response {
+    let Some(hub) = state.hub else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !same_origin(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let tx = hub.tx.clone();
+    ws.on_upgrade(move |socket| handle_socket(socket, tx))
+        .into_response()
+}

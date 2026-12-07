@@ -18,6 +18,25 @@ The person running the dashboard on their own machine. There are no accounts,
 roles or per-user state — every operator on an instance sees the same thing.
 _Avoid_: user, admin, viewer
 
+**Host**:
+A physical Linux machine with GPUs whose inference engines run on it, usually in
+Docker containers. Identified in a hub by an id derived from its name and
+reached at its agent's URL.
+_Avoid_: node, server, box
+
+**Agent**:
+An ordinary dashboard instance running on a host itself — not inside an engine
+container — reading the host's GPUs and finding its engines through Docker. One
+per host. An agent does not know whether a hub watches it.
+_Avoid_: collector, exporter, sidecar
+
+**Hub**:
+A dashboard instance started with `--hub` that watches any number of agents and
+serves all their snapshots together on `/ws/hub`. Its own host's dashboard
+still works as before. See
+[ADR-0006](./docs/adr/0006-a-hub-watches-agents.md).
+_Avoid_: master, aggregator, central server
+
 **Engine**:
 An inference server on the host, detected by process scan or the Docker API and
 polled for metrics over its own API. Identified to the backend by its

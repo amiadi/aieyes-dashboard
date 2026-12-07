@@ -4,7 +4,7 @@ use axum::extract::{DefaultBodyLimit, FromRef, Query, State};
 use axum::response::IntoResponse;
 use axum::{
     routing::{delete, get},
-    Router,
+    Json, Router,
 };
 use rust_embed::Embed;
 use std::sync::Arc;
@@ -32,6 +32,8 @@ pub struct AppState {
     pub metrics_tx: broadcast::Sender<String>,
     pub config: Arc<ConfigStore>,
     pub retention: Arc<Retention>,
+    /// Present in hub mode only; see [`crate::hub`].
+    pub hub: Option<Arc<crate::hub::Hub>>,
 }
 
 impl FromRef<AppState> for broadcast::Sender<String> {
@@ -49,6 +51,8 @@ pub fn create_router(state: AppState) -> Router {
                 .delete(delete_dashboard),
         )
         .route("/retention", delete(delete_retention))
+        .route("/hosts", get(list_hosts).post(add_host))
+        .route("/hosts/{id}", delete(remove_host))
         // One cap, enforced twice at the same threshold: the layer stops the
         // server buffering anything larger, and the handler rejects a body that
         // is exactly one byte over so the limit is ours rather than a tower
@@ -63,6 +67,7 @@ pub fn create_router(state: AppState) -> Router {
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut router = Router::new()
         .route("/ws", get(crate::ws::ws_handler))
+        .route("/ws/hub", get(crate::ws::hub_ws_handler))
         // Liveness probe for container HEALTHCHECK / orchestrators. Intentionally
         // dependency-free: it reports that the HTTP server is up, not that any
         // engine/GPU is healthy (that's surfaced over /ws).
@@ -221,6 +226,79 @@ async fn delete_retention(
     }
 }
 
+/// The hosts this hub watches. Not found when the instance is not a hub, which
+/// is how the client tells the two apart.
+async fn list_hosts(State(state): State<AppState>) -> axum::response::Response {
+    match &state.hub {
+        Some(hub) => Json(hub.registry.list().await).into_response(),
+        None => hub_off(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct NewHost {
+    name: String,
+    url: String,
+}
+
+/// Adds a host to watch: `{"name": "...", "url": "http://host:port"}`.
+async fn add_host(
+    State(state): State<AppState>,
+    body: Result<Json<NewHost>, axum::extract::rejection::JsonRejection>,
+) -> axum::response::Response {
+    let Some(hub) = &state.hub else {
+        return hub_off();
+    };
+    let Ok(Json(host)) = body else {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            "A host is {\"name\": ..., \"url\": \"http://host:port\"}",
+        )
+            .into_response();
+    };
+    match hub.registry.add(&host.name, &host.url).await {
+        Ok(entry) => (axum::http::StatusCode::CREATED, Json(entry)).into_response(),
+        Err(err) => registry_error(err),
+    }
+}
+
+async fn remove_host(
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> axum::response::Response {
+    let Some(hub) = &state.hub else {
+        return hub_off();
+    };
+    match hub.registry.remove(&id).await {
+        Ok(()) => axum::http::StatusCode::NO_CONTENT.into_response(),
+        Err(err) => registry_error(err),
+    }
+}
+
+fn hub_off() -> axum::response::Response {
+    (
+        axum::http::StatusCode::NOT_FOUND,
+        "This instance is not a hub (start it with --hub)",
+    )
+        .into_response()
+}
+
+fn registry_error(err: crate::hub::registry::RegistryError) -> axum::response::Response {
+    use crate::hub::registry::RegistryError as E;
+    use axum::http::StatusCode as S;
+    let status = match &err {
+        E::Invalid(_) => S::BAD_REQUEST,
+        E::Duplicate | E::Pinned => S::CONFLICT,
+        E::NotFound => S::NOT_FOUND,
+        E::ReadOnly => S::SERVICE_UNAVAILABLE,
+        E::Io(_) => S::INTERNAL_SERVER_ERROR,
+    };
+    if status == S::INTERNAL_SERVER_ERROR {
+        tracing::error!("{err}");
+    }
+    (status, err.to_string()).into_response()
+}
+
 async fn api_not_found() -> impl IntoResponse {
     not_found()
 }
@@ -319,6 +397,7 @@ mod tests {
             metrics_tx: tx,
             config,
             retention: retention.clone(),
+            hub: None,
         };
         let app = create_router(state);
 
@@ -457,6 +536,148 @@ mod tests {
 
         assert_eq!(answer.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(retained_after(&retention, 45), 5, "nothing was reset");
+    }
+
+    /// Spawns a hub instance over `state_dir` with no hosts pinned.
+    async fn spawn_hub(state_dir: &std::path::Path) -> String {
+        let (tx, _rx) = broadcast::channel::<String>(16);
+        let config = Arc::new(ConfigStore::new(state_dir).await);
+        let registry = Arc::new(
+            crate::hub::registry::Registry::open(state_dir, config.is_read_only(), Vec::new())
+                .await,
+        );
+        let hub = crate::hub::Hub::new(registry);
+        tokio::spawn(hub.clone().supervise());
+        tokio::spawn(
+            hub.clone()
+                .broadcast_every(std::time::Duration::from_millis(50)),
+        );
+        let state = AppState {
+            metrics_tx: tx,
+            config,
+            retention: Retention::in_memory(),
+            hub: Some(hub),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = create_router(state);
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn the_hosts_api_is_not_found_on_an_instance_that_is_not_a_hub() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = spawn(dir.path()).await;
+        let status = reqwest::get(format!("{base}/api/hosts"))
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(status, 404);
+        let client = reqwest::Client::new();
+        let status = client
+            .post(format!("{base}/api/hosts"))
+            .json(&serde_json::json!({"name": "a", "url": "a:1"}))
+            .send()
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(status, 404);
+    }
+
+    #[tokio::test]
+    async fn a_hub_adds_lists_and_removes_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = spawn_hub(dir.path()).await;
+        let client = reqwest::Client::new();
+
+        let added = client
+            .post(format!("{base}/api/hosts"))
+            .json(&serde_json::json!({"name": "H200", "url": "10.0.0.5:3000"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(added.status(), 201);
+        let entry: serde_json::Value = added.json().await.unwrap();
+        assert_eq!(entry["id"], "h200");
+        assert_eq!(entry["url"], "http://10.0.0.5:3000");
+
+        let duplicate = client
+            .post(format!("{base}/api/hosts"))
+            .json(&serde_json::json!({"name": "again", "url": "http://10.0.0.5:3000"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(duplicate.status(), 409);
+
+        let invalid = client
+            .post(format!("{base}/api/hosts"))
+            .json(&serde_json::json!({"name": "x", "url": "https://10.0.0.7"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(invalid.status(), 400);
+
+        let malformed = client
+            .post(format!("{base}/api/hosts"))
+            .body("{}")
+            .header("content-type", "application/json")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(malformed.status(), 400);
+
+        let list: serde_json::Value = reqwest::get(format!("{base}/api/hosts"))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(list.as_array().unwrap().len(), 1);
+
+        let removed = client
+            .delete(format!("{base}/api/hosts/h200"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(removed.status(), 204);
+        let gone = client
+            .delete(format!("{base}/api/hosts/h200"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(gone.status(), 404);
+    }
+
+    #[tokio::test]
+    async fn a_hub_streams_its_hosts_on_ws_hub() {
+        use futures_util::StreamExt;
+        let dir = tempfile::tempdir().unwrap();
+        let base = spawn_hub(dir.path()).await;
+        reqwest::Client::new()
+            .post(format!("{base}/api/hosts"))
+            .json(&serde_json::json!({"name": "a", "url": "127.0.0.1:9"}))
+            .send()
+            .await
+            .unwrap();
+        let ws = base.replace("http://", "ws://") + "/ws/hub";
+        let (mut stream, _) = tokio_tungstenite::connect_async(ws).await.unwrap();
+        let message = tokio::time::timeout(std::time::Duration::from_secs(5), stream.next())
+            .await
+            .expect("a hub message within 5 s")
+            .unwrap()
+            .unwrap();
+        let message: serde_json::Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert_eq!(message["hosts"][0]["id"], "a");
+        assert_eq!(message["hosts"][0]["url"], "http://127.0.0.1:9");
+    }
+
+    #[tokio::test]
+    async fn the_hub_stream_is_refused_on_an_instance_that_is_not_a_hub() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = spawn(dir.path()).await;
+        let ws = base.replace("http://", "ws://") + "/ws/hub";
+        assert!(tokio_tungstenite::connect_async(ws).await.is_err());
     }
 
     #[tokio::test]
