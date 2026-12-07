@@ -9,6 +9,6 @@ services:
   aieyes-dashboard:
     network_mode: bridge
     ports:
-      - "${AIEYES_DASHBOARD_PORT:-3000}:${AIEYES_DASHBOARD_PORT:-3000}"
+      - "${AIEYES_DASHBOARD_PORT:-3333}:${AIEYES_DASHBOARD_PORT:-3333}"
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -66,7 +66,7 @@ struct HealthcheckArgs {
         short = 'p',
         long,
         env = "AIEYES_DASHBOARD_PORT",
-        default_value_t = 3000
+        default_value_t = 3333
     )]
     port: u16,
 }
@@ -78,7 +78,7 @@ struct RunArgs {
         short = 'p',
         long,
         env = "AIEYES_DASHBOARD_PORT",
-        default_value_t = 3000
+        default_value_t = 3333
     )]
     port: u16,
 

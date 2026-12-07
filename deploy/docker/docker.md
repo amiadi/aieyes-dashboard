@@ -8,13 +8,13 @@ to **`ghcr.io/amiadi/aieyes-dashboard`**, tagged `:vX.Y.Z`, `:vX.Y`, and
 ## Quick start
 
 ```bash
-docker run --rm --gpus all --pid=host -p 3000:3000 \
+docker run --rm --gpus all --pid=host -p 3333:3333 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   --group-add "$(getent group docker | cut -d: -f3)" \
   ghcr.io/amiadi/aieyes-dashboard:latest
 ```
 
-The dashboard is served on port 3000. `--group-add` joins the host's docker
+The dashboard is served on port 3333. `--group-add` joins the host's docker
 group so container-based engine discovery works — see
 [The DOCKER_GID gotcha](#the-docker_gid-gotcha). Prefer Compose for anything
 long-lived.
@@ -60,10 +60,10 @@ AIEYES_DASHBOARD_IMAGE=ghcr.io/amiadi/aieyes-dashboard:v0.10.0
 
 `network_mode: host` lets the dashboard reach engines bound to the host network
 (e.g. vLLM started via sparkrun) and discover host processes. The dashboard
-listens directly on the host's port 3000. This is the right default for a
+listens directly on the host's port 3333. This is the right default for a
 single-tenant GPU box. In this mode `AIEYES_DASHBOARD_PORT` is the port the app
 binds **directly on the host** (there's no port mapping) — set it to move the
-dashboard off `:3000`, e.g. when a `cargo install`ed instance already owns 3000.
+dashboard off `:3333`, e.g. when a `cargo install`ed instance already owns 3333.
 
 ### Bridge (opt-in)
 
@@ -73,7 +73,7 @@ For network isolation, layer the bridge override:
 docker compose -f docker-compose.yml -f docker-compose.bridge.yml up -d
 ```
 
-This switches to bridge networking, publishes `3000:3000`, and adds
+This switches to bridge networking, publishes `3333:3333`, and adds
 `host.docker.internal` (→ `host-gateway`) so the container can still reach host
 services. **Tradeoff:** engines bound only to the host network are no longer
 auto-discovered. Container-based discovery over the Docker socket still works
@@ -186,7 +186,7 @@ All are optional; defaults match the binary. Set them in `.env`.
 | ----------------------------------- | ----------- | ---------------------------------------------------- |
 | `DOCKER_GID`                        | `999`       | Host docker group GID for socket access (see below). |
 | `AIEYES_DASHBOARD_IMAGE`             | `…:latest`  | Image Compose runs when not building from source.    |
-| `AIEYES_DASHBOARD_PORT`              | `3000`      | Listen port.                                         |
+| `AIEYES_DASHBOARD_PORT`              | `3333`      | Listen port.                                         |
 | `AIEYES_DASHBOARD_BIND`              | `0.0.0.0`   | Bind address.                                        |
 | `AIEYES_DASHBOARD_POLL_INTERVAL`     | `1000`      | Metrics polling interval (ms).                       |
 | `AIEYES_DASHBOARD_STATE_DIR`         | `/var/lib/aieyes-dashboard` | Where saved dashboards live; move the volume mount with it. |

@@ -16,7 +16,7 @@ afterEach(() => {
 const HOST = {
   id: 'h200',
   name: 'H200',
-  url: 'http://10.0.0.5:3000',
+  url: 'http://10.0.0.5:3333',
   pinned: false,
   status: 'online',
   last_seen_ms: 1,
@@ -59,14 +59,14 @@ describe('hosts API client', () => {
 
   it('adds a host with a JSON body', async () => {
     const fetchMock = respondWith(new Response(JSON.stringify(HOST), { status: 201 }))
-    const entry = await addHost('H200', '10.0.0.5:3000')
+    const entry = await addHost('H200', '10.0.0.5:3333')
     expect(entry.id).toBe('h200')
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/hosts')
     expect(init?.method).toBe('POST')
     expect(JSON.parse(init?.body as string)).toEqual({
       name: 'H200',
-      url: '10.0.0.5:3000',
+      url: '10.0.0.5:3333',
     })
   })
 

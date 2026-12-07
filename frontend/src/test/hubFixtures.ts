@@ -159,7 +159,7 @@ export function host(id: string, over: Partial<HostReport> = {}): HostReport {
   return {
     id,
     name: id.toUpperCase(),
-    url: `http://${id}:3000`,
+    url: `http://${id}:3333`,
     pinned: false,
     status: 'online',
     last_seen_ms: 1,
