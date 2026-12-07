@@ -12,7 +12,7 @@ Example layout — substitute your own:
 | GPU host     | 10.0.0.6  | 2× RTX 6000 Ada; Ollama in Docker, on `127.0.0.1:11434` |
 | Hub          | 10.0.0.10 | any Linux machine the operators' browsers can reach     |
 
-Ports to open between machines: **3000** (each agent ← hub, and browsers → hub),
+Ports to open between machines: **3333** (each agent ← hub, and browsers → hub),
 **11435 / 8001** (clients → session proxies). Engines' own ports can stay
 private to their host.
 
@@ -20,7 +20,9 @@ private to their host.
 
 ```bash
 git clone <your repository> && cd aieyes-dashboard
-./deploy/airgap/build-bundle.sh                 # add --with-docker for the image too
+./deploy/airgap/build-bundle.sh                 # binary + systemd
+./deploy/airgap/build-bundle.sh --with-compose  # + docker-compose.yml, compose.env.example
+./deploy/airgap/build-bundle.sh --with-docker   # + the Docker image (implies --with-compose)
 ```
 
 Build on the same Linux distribution release as the servers, or an older
@@ -77,12 +79,12 @@ journalctl -u aieyes-dashboard -n 30 --no-pager
 **Check, on each host:**
 
 ```bash
-curl -s http://127.0.0.1:3000/healthz                 # ok
-curl -s http://127.0.0.1:3000/api/sessions            # {"proxies":[...],"clients":[]}
+curl -s http://127.0.0.1:3333/healthz                 # ok
+curl -s http://127.0.0.1:3333/api/sessions            # {"proxies":[...],"clients":[]}
 ```
 
 The journal shows `NVML initialized: N GPU(s)`, `Offline mode`, and
-`Session proxy listening on ...`. Open `http://<host>:3000` in a browser: the
+`Session proxy listening on ...`. Open `http://<host>:3333` in a browser: the
 GPU panels move and each engine container appears.
 
 If the engines are not found: the service user must be in the `docker` group
@@ -94,21 +96,52 @@ For exact token counts on vLLM's OpenAI API, add
 `--enable-force-include-usage` to the vLLM container's command. Ollama's
 counts are always exact.
 
-### Docker instead of systemd
+### vLLM with an API key
 
-With a `--with-docker` bundle:
+If vLLM was started with `--api-key <key>`, it answers `401` on every `/v1/*`
+route without that key, and the dashboard cannot read the served model. Give
+the agent the same key in `config.env`:
+
+```bash
+AIEYES_DASHBOARD_ENGINE=vllm
+AIEYES_DASHBOARD_ENGINE_URL=http://127.0.0.1:8000
+AIEYES_DASHBOARD_ENGINE_API_KEY=<the vLLM key>
+```
+
+Lists are comma-separated and paired by position, so a host with Ollama and a
+keyed vLLM uses `ENGINE=ollama,vllm`, `ENGINE_URL=http://127.0.0.1:11434,http://127.0.0.1:8000`
+and `ENGINE_API_KEY=,<the vLLM key>`. To use one key for every engine without
+its own, auto-detected ones included, set `AIEYES_DASHBOARD_PROVIDER_API_KEY`
+instead.
+
+`service install` makes `config.env` readable by root only (mode `600`); systemd
+reads it before it starts the service as its own user.
+
+The session proxy needs no key of its own: clients keep sending theirs
+(`Authorization: Bearer <key>`) and the proxy passes it to vLLM unchanged,
+without storing it. A client without the key gets vLLM's `401`, as before.
+
+**Check:** the vLLM card shows its model name, and the journal has no
+`401` lines for `/v1/models`.
+
+### Docker Compose instead of systemd
+
+With a `--with-docker` bundle (or `--with-compose`, if the image already reached
+the host another way):
 
 ```bash
 docker load < aieyes-dashboard-image-*.tar.gz
-AIEYES_DASHBOARD_IMAGE=aieyes-dashboard:<version> \
-AIEYES_DASHBOARD_OFFLINE=1 \
-AIEYES_DASHBOARD_PROXY=0.0.0.0:11435=http://127.0.0.1:11434 \
-DOCKER_GID=$(getent group docker | cut -d: -f3) \
-docker compose -f docker-compose.yml up -d --no-build
+cp compose.env.example .env && chmod 600 .env
+vi .env     # DOCKER_GID, PROXY pairs, and the vLLM key if it has one
+docker compose up -d
+docker compose logs --tail 30
 ```
 
-The compose file uses host networking, so the proxy listens on the host and
-reaches the published engine ports. Same checks as above.
+The compose file never pulls or builds (`pull_policy: never`), uses host
+networking, so the proxy listens on the host and reaches the published engine
+ports, and reads every setting from `.env`; the bundle fills in
+`AIEYES_DASHBOARD_IMAGE` with its version. On a hub machine without GPUs,
+remove the `deploy:` block. Same checks as above.
 
 ## 4. Install the hub
 
@@ -117,7 +150,7 @@ Same install on the hub machine, with this `config.env`:
 ```bash
 AIEYES_DASHBOARD_OFFLINE=1
 AIEYES_DASHBOARD_HUB=1
-AIEYES_DASHBOARD_HUB_HOSTS=H200=http://10.0.0.5:3000,A6000=http://10.0.0.6:3000
+AIEYES_DASHBOARD_HUB_HOSTS=H200=http://10.0.0.5:3333,A6000=http://10.0.0.6:3333
 ```
 
 The hub may also be one of the GPU hosts: add these lines to that host's
@@ -126,10 +159,10 @@ config instead. More hosts can be added later from the UI.
 **Check:**
 
 ```bash
-curl -s http://127.0.0.1:3000/api/hosts
+curl -s http://127.0.0.1:3333/api/hosts
 ```
 
-lists both hosts. In a browser, `http://10.0.0.10:3000` opens on **All
+lists both hosts. In a browser, `http://10.0.0.10:3333` opens on **All
 hosts** with both cards **Online**, their GPUs, engines and models.
 
 ## 5. Move the clients to the proxies
@@ -170,11 +203,13 @@ Remove: `sudo aieyes-dashboard service uninstall` (add `--purge` to delete
 
 | Symptom | Look at |
 | --- | --- |
-| Hub card **Offline** | Port 3000 from hub to host; `curl http://<host>:3000/healthz` from the hub |
+| Hub card **Offline** | Port 3333 from hub to host; `curl http://<host>:3333/healthz` from the hub |
 | Hub card **No data** (stale) | Agent overloaded or paused; its journal |
 | No GPU panels | `nvidia-smi` on the host; the journal's NVML line |
 | Engine missing | `docker ps`; service user in `docker` group |
 | Sessions panel says no proxy | `AIEYES_DASHBOARD_PROXY` in the config; journal for `Session proxy listening` |
 | Clients get `502` from the proxy | Upstream URL in `AIEYES_DASHBOARD_PROXY`; is the engine up on that port? |
+| vLLM card without a model name, `401` in the journal | `AIEYES_DASHBOARD_ENGINE_API_KEY` = vLLM's `--api-key`, paired with its URL |
+| Clients get `401` through the proxy | The client's own key; the proxy only passes it on |
 | Token figures marked `*` | vLLM without `--enable-force-include-usage` — counts are estimated |
 | Page waits on fonts or avatars | `AIEYES_DASHBOARD_OFFLINE=1` missing on that host |

@@ -106,12 +106,12 @@ describe('a hub', () => {
     const fetchMock = await openHub()
     await userEvent.click(screen.getByRole('button', { name: '+ Add host' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Host name' }), 'Lab')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Agent URL' }), '10.0.0.9:3000')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Agent URL' }), '10.0.0.9:3333')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
 
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
     expect(post?.[0]).toBe('/api/hosts')
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Lab', url: '10.0.0.9:3000' })
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Lab', url: '10.0.0.9:3333' })
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Host name' })).toBeNull())
   })
 

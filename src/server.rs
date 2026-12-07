@@ -611,18 +611,18 @@ mod tests {
 
         let added = client
             .post(format!("{base}/api/hosts"))
-            .json(&serde_json::json!({"name": "H200", "url": "10.0.0.5:3000"}))
+            .json(&serde_json::json!({"name": "H200", "url": "10.0.0.5:3333"}))
             .send()
             .await
             .unwrap();
         assert_eq!(added.status(), 201);
         let entry: serde_json::Value = added.json().await.unwrap();
         assert_eq!(entry["id"], "h200");
-        assert_eq!(entry["url"], "http://10.0.0.5:3000");
+        assert_eq!(entry["url"], "http://10.0.0.5:3333");
 
         let duplicate = client
             .post(format!("{base}/api/hosts"))
-            .json(&serde_json::json!({"name": "again", "url": "http://10.0.0.5:3000"}))
+            .json(&serde_json::json!({"name": "again", "url": "http://10.0.0.5:3333"}))
             .send()
             .await
             .unwrap();
@@ -1076,13 +1076,13 @@ mod tests {
             crate::ws::same_origin(&headers)
         }
 
-        assert!(check(Some("http://spark:3000"), "spark:3000"));
-        assert!(check(Some("https://Spark:3000"), "spark:3000"));
-        assert!(check(None, "spark:3000"));
-        assert!(!check(Some("http://evil.example:3000"), "spark:3000"));
-        assert!(!check(Some("http://spark:3001"), "spark:3000"));
-        assert!(!check(Some("null"), "spark:3000"));
-        assert!(!check(Some("not a url"), "spark:3000"));
-        assert!(!check(Some("spark:3000"), "spark:3000"));
+        assert!(check(Some("http://spark:3333"), "spark:3333"));
+        assert!(check(Some("https://Spark:3333"), "spark:3333"));
+        assert!(check(None, "spark:3333"));
+        assert!(!check(Some("http://evil.example:3333"), "spark:3333"));
+        assert!(!check(Some("http://spark:3001"), "spark:3333"));
+        assert!(!check(Some("null"), "spark:3333"));
+        assert!(!check(Some("not a url"), "spark:3333"));
+        assert!(!check(Some("spark:3333"), "spark:3333"));
     }
 }

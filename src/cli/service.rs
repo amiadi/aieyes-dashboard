@@ -78,6 +78,8 @@ mod linux {
     const CONFIG_DIR: &str = "/etc/aieyes-dashboard";
     const CONFIG_PATH: &str = "/etc/aieyes-dashboard/config.env";
     const CONFIG_EXAMPLE_PATH: &str = "/etc/aieyes-dashboard/config.env.example";
+    /// Mode of config.env, which can hold engine API keys (vLLM `--api-key`).
+    pub(super) const CONFIG_MODE: u32 = 0o600;
 
     const UNIT_FILE: &str = include_str!("../../deploy/host/systemd/aieyes-dashboard.service");
     const CONFIG_EXAMPLE: &str = include_str!("../../deploy/host/config.env.example");
@@ -123,7 +125,7 @@ mod linux {
         println!("  systemctl status {SERVICE_NAME}");
         println!("  journalctl -u {SERVICE_NAME} -f");
         println!();
-        println!("Dashboard: http://<spark-host>:3000");
+        println!("Dashboard: http://<host>:3333");
         Ok(())
     }
 
@@ -212,11 +214,13 @@ mod linux {
         // Write config.env only if it doesn't already exist — never clobber operator edits.
         if !Path::new(CONFIG_PATH).exists() {
             fs::write(CONFIG_PATH, CONFIG_EXAMPLE)?;
-            fs::set_permissions(CONFIG_PATH, fs::Permissions::from_mode(0o644))?;
             println!("==> Wrote default {CONFIG_PATH}");
         } else {
             println!("==> Kept existing {CONFIG_PATH}");
         }
+        // It can hold engine API keys: root only. systemd reads the
+        // EnvironmentFile as root before it drops to the service user.
+        fs::set_permissions(CONFIG_PATH, fs::Permissions::from_mode(CONFIG_MODE))?;
         Ok(())
     }
 
@@ -325,6 +329,14 @@ mod linux {
 /// deployment detail. They are deliberately outside the Linux-only module.
 #[cfg(test)]
 mod tests {
+    /// config.env can carry an engine API key, so nobody but root may read it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_config_file_is_readable_by_root_only() {
+        assert_eq!(super::linux::CONFIG_MODE & 0o077, 0);
+        assert_eq!(super::linux::CONFIG_MODE & 0o600, 0o600);
+    }
+
     use super::{exec_start_binary, unit_for_binary, DEFAULT_BIN};
     use crate::deploy_files::{directive, UNIT};
 

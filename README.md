@@ -28,7 +28,7 @@ sudo ~/.cargo/bin/aieyes-dashboard service install
 systemctl status aieyes-dashboard
 ```
 
-The dashboard is now served on port 3000. See [Install on your Linux host](#install-on-your-linux-host-1)
+The dashboard is now served on port 3333. See [Install on your Linux host](#install-on-your-linux-host-1)
 for the full guide, config overrides, and uninstall.
 
 ### Run with Docker
@@ -37,7 +37,7 @@ Prefer containers? Run the published multi-arch image (needs the
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)):
 
 ```bash
-docker run --rm --gpus all --pid=host -p 3000:3000 \
+docker run --rm --gpus all --pid=host -p 3333:3333 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v aieyes-dashboard-state:/var/lib/aieyes-dashboard \
   --group-add "$(getent group docker | cut -d: -f3)" \
@@ -191,7 +191,7 @@ cp dev/.env.example .env
 | `DEPLOY_USER`      | SSH user on the remote host (required)                                               |
 | `DEPLOY_HOST`      | Hostname or IP of the remote host (required)                                         |
 | `DEPLOY_DIR`       | Project path on the remote host, relative to remote home (default `aieyes-dashboard`) |
-| `VITE_BACKEND_URL` | Where Vite proxies `/ws` and `/api` (default `http://localhost:3000`)                |
+| `VITE_BACKEND_URL` | Where Vite proxies `/ws` and `/api` (default `http://localhost:3333`)                |
 
 Legacy `SPARK_USER` / `SPARK_HOST` / `SPARK_DIR` are still accepted as a
 fallback when `DEPLOY_*` are unset — `dev.sh` prints a one-line deprecation
@@ -289,7 +289,7 @@ aieyes-dashboard service install [--prefix /usr/local]
 aieyes-dashboard service uninstall [--purge]
 aieyes-dashboard service status
 
-  -p, --port <PORT>           Listen port [default: 3000] [env: AIEYES_DASHBOARD_PORT]
+  -p, --port <PORT>           Listen port [default: 3333] [env: AIEYES_DASHBOARD_PORT]
   -b, --bind <BIND>           Bind address [default: 0.0.0.0] [env: AIEYES_DASHBOARD_BIND]
       --poll-interval <MS>    Polling interval ms [default: 1000] [env: AIEYES_DASHBOARD_POLL_INTERVAL]
       --state-dir <DIR>       Directory for saved state [default: /var/lib/aieyes-dashboard] [env: AIEYES_DASHBOARD_STATE_DIR]
@@ -517,9 +517,9 @@ instead of pretending a save succeeded. A write that fails for some other
 reason — a full disk, say — returns `500` and leaves the header `false`.
 
 ```bash
-curl -i localhost:3000/api/dashboard                       # read
-curl -X PUT localhost:3000/api/dashboard -d '{"pages":[]}' # save
-curl -X DELETE localhost:3000/api/dashboard                # reset
+curl -i localhost:3333/api/dashboard                       # read
+curl -X PUT localhost:3333/api/dashboard -d '{"pages":[]}' # save
+curl -X DELETE localhost:3333/api/dashboard                # reset
 ```
 
 Unmatched paths under `/api` return `404` rather than the app shell.
@@ -533,8 +533,8 @@ more instance as a **hub** and tell it where the agents are:
 
 ```bash
 aieyes-dashboard --hub \
-  --hub-host "H200=http://10.0.0.5:3000" \
-  --hub-host "A6000=http://10.0.0.6:3000"
+  --hub-host "H200=http://10.0.0.5:3333" \
+  --hub-host "A6000=http://10.0.0.6:3333"
 ```
 
 Hosts named with `--hub-host` (or `AIEYES_DASHBOARD_HUB_HOSTS`, comma-separated)
@@ -607,6 +607,10 @@ stand-in Ollama/OpenAI engine) and `aieyes-dashboard loadtest` (concurrent
 streaming clients, TTFT and total-time percentiles, `--compare` for direct vs.
 proxied). See [the air-gapped test guide](docs/guides/airgap-load-testing.md).
 
+To try it all on one machine (Ollama and the dashboard both in Docker, UI on
+the LAN at port 3333, VS Code through the proxy), follow
+[the single-host quick start](docs/guides/single-host-docker.md).
+
 ### Air-gapped networks (`--offline`)
 
 `--offline` (`AIEYES_DASHBOARD_OFFLINE=1`) stops every request to the
@@ -645,7 +649,7 @@ DELETE /api/retention?engine_type=<type>&endpoint=<url>&model=<name>
 also when nothing was kept for that model. A read-only instance answers `503`.
 
 ```bash
-curl -X DELETE -G localhost:3000/api/retention \
+curl -X DELETE -G localhost:3333/api/retention \
   --data-urlencode engine_type=Vllm \
   --data-urlencode endpoint=http://127.0.0.1:8000 \
   --data-urlencode model=my-org/my-model
@@ -822,7 +826,7 @@ The script handles everything:
 
 1. **Syncs** the full project to the remote host via rsync
 2. **Builds** the Rust backend on the remote host (`cargo build --release`)
-3. **Starts** the backend on the remote host (port 3000)
+3. **Starts** the backend on the remote host (port 3333)
 4. **Starts** the Vite dev server locally (port 5173)
 5. **Watches** `src/` and `Cargo.toml` for Rust changes — auto-syncs and rebuilds on the remote host
 
@@ -842,19 +846,19 @@ ssh "${DEPLOY_USER}@${DEPLOY_HOST}" tail -f /tmp/aieyes-dashboard.log
 
 ### How the proxy works
 
-By default, Vite proxies `/ws` and `/api` to `localhost:3000` — this works out
-of the box with any SSH tunnel that maps the remote host's port 3000 to your
+By default, Vite proxies `/ws` and `/api` to `localhost:3333` — this works out
+of the box with any SSH tunnel that maps the remote host's port 3333 to your
 local machine.
 
 ```
-Browser → localhost:5173/ws  → Vite proxy → localhost:3000/ws (forwarded to remote)
-Browser → localhost:5173/api → Vite proxy → localhost:3000/api (forwarded to remote)
+Browser → localhost:5173/ws  → Vite proxy → localhost:3333/ws (forwarded to remote)
+Browser → localhost:5173/api → Vite proxy → localhost:3333/api (forwarded to remote)
 ```
 
 To connect directly over the network instead, set in `.env`:
 
 ```bash
-VITE_BACKEND_URL=http://${DEPLOY_HOST}:3000
+VITE_BACKEND_URL=http://${DEPLOY_HOST}:3333
 ```
 
 The frontend connects to the WebSocket using `window.location.host`, so the

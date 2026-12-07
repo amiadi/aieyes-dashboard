@@ -42,7 +42,7 @@ export function HubOverview() {
           <p className="text-sm text-zinc-500">Connecting to the hub…</p>
         ) : hosts.length === 0 ? (
           <p className="text-sm text-zinc-500">
-            No hosts yet. Add one with its agent’s address, e.g. http://10.0.0.5:3000.
+            No hosts yet. Add one with its agent’s address, e.g. http://10.0.0.5:3333.
           </p>
         ) : (
           <section
@@ -254,7 +254,7 @@ function AddHost() {
       />
       <input
         aria-label="Agent URL"
-        placeholder="http://10.0.0.5:3000"
+        placeholder="http://10.0.0.5:3333"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         className="bg-transparent border border-white/[0.1] rounded px-2 py-1 text-zinc-100 min-w-[16rem]"

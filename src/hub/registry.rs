@@ -280,24 +280,24 @@ mod tests {
     #[test]
     fn urls_are_normalized_to_http_host_port() {
         assert_eq!(
-            normalize_url("http://10.0.0.5:3000/").unwrap(),
-            "http://10.0.0.5:3000"
+            normalize_url("http://10.0.0.5:3333/").unwrap(),
+            "http://10.0.0.5:3333"
         );
         assert_eq!(
-            normalize_url("10.0.0.5:3000").unwrap(),
-            "http://10.0.0.5:3000"
+            normalize_url("10.0.0.5:3333").unwrap(),
+            "http://10.0.0.5:3333"
         );
-        assert_eq!(normalize_url("GPU-A:3000").unwrap(), "http://gpu-a:3000");
-        assert!(normalize_url("https://10.0.0.5:3000").is_err());
+        assert_eq!(normalize_url("GPU-A:3333").unwrap(), "http://gpu-a:3333");
+        assert!(normalize_url("https://10.0.0.5:3333").is_err());
         assert!(normalize_url("ftp://10.0.0.5").is_err());
         assert!(normalize_url("").is_err());
-        assert!(normalize_url("user@host:3000").is_err());
-        assert!(normalize_url("host:3000/path").is_err());
+        assert!(normalize_url("user@host:3333").is_err());
+        assert!(normalize_url("host:3333/path").is_err());
     }
 
     #[test]
     fn the_stream_url_is_the_agents_ws_route() {
-        assert_eq!(ws_url("http://10.0.0.5:3000"), "ws://10.0.0.5:3000/ws");
+        assert_eq!(ws_url("http://10.0.0.5:3333"), "ws://10.0.0.5:3333/ws");
     }
 
     #[test]
@@ -316,9 +316,9 @@ mod tests {
 
     #[test]
     fn a_pinned_host_parses_from_name_equals_url() {
-        let host = parse_pinned("H200=http://10.0.0.5:3000").unwrap();
+        let host = parse_pinned("H200=http://10.0.0.5:3333").unwrap();
         assert_eq!(host.name, "H200");
-        assert_eq!(host.url, "http://10.0.0.5:3000");
+        assert_eq!(host.url, "http://10.0.0.5:3333");
         assert!(host.pinned);
         assert!(parse_pinned("no-url").is_err());
         assert!(parse_pinned("=http://a:1").is_err());
@@ -327,18 +327,18 @@ mod tests {
     #[tokio::test]
     async fn added_hosts_survive_a_restart_and_pinned_ones_are_not_stored() {
         let dir = tempfile::tempdir().unwrap();
-        let pinned = vec![parse_pinned("h200=10.0.0.5:3000").unwrap()];
+        let pinned = vec![parse_pinned("h200=10.0.0.5:3333").unwrap()];
         let registry = Registry::open(dir.path(), false, pinned.clone()).await;
-        let added = registry.add("A6000", "10.0.0.6:3000").await.unwrap();
+        let added = registry.add("A6000", "10.0.0.6:3333").await.unwrap();
         assert_eq!(added.id, "a6000");
         assert_eq!(
-            registry.add("again", "http://10.0.0.6:3000/").await,
+            registry.add("again", "http://10.0.0.6:3333/").await,
             Err(RegistryError::Duplicate)
         );
 
         let reopened = Registry::open(dir.path(), false, pinned).await;
         let urls: Vec<_> = reopened.list().await.into_iter().map(|h| h.url).collect();
-        assert_eq!(urls, ["http://10.0.0.5:3000", "http://10.0.0.6:3000"]);
+        assert_eq!(urls, ["http://10.0.0.5:3333", "http://10.0.0.6:3333"]);
 
         let stored = std::fs::read_to_string(dir.path().join(HOSTS_FILE_NAME)).unwrap();
         assert!(!stored.contains("10.0.0.5"));

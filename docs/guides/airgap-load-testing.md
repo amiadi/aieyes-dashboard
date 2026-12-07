@@ -57,6 +57,21 @@ milliseconds of zero (either sign — the order of runs moves it more than the
 proxy does); `/api/sessions` shows one client, `127.0.0.1`, with
 `requests: 460` (115 × 4 — only the proxied run passes the proxy).
 
+If your vLLM runs with `--api-key`, also check that the key survives the proxy,
+with a keyed mock:
+
+```bash
+aieyes-dashboard mock-engine --listen 127.0.0.1:18000 --api-key test-key &
+aieyes-dashboard --port 3999 --state-dir /tmp/sd-smoke \
+  --proxy 127.0.0.1:18001=http://127.0.0.1:18000 &
+sleep 2
+aieyes-dashboard loadtest --url http://127.0.0.1:18001 --api openai \
+  --concurrency 10 --requests 2 --api-key test-key      # errors 0
+aieyes-dashboard loadtest --url http://127.0.0.1:18001 --api openai \
+  --concurrency 10 --requests 2                         # every request 401
+kill %1 %2
+```
+
 Reference from the development machine (4 CPUs, mock engine, 115 clients × 4
 requests × 128 tokens): direct vs. proxied TTFT p50 101.7 vs 102.1 ms
 (OpenAI API) and 101.5 vs 101.8 ms (Ollama API); no errors; all 460 proxied
@@ -138,7 +153,7 @@ aieyes-dashboard loadtest --api ollama --model <m> \
 While it runs, on the GPU host:
 
 ```bash
-curl -s http://127.0.0.1:3000/api/sessions
+curl -s http://127.0.0.1:3333/api/sessions
 ```
 
 **Pass:** one entry per client machine, `client_ip` matching each machine's
@@ -152,9 +167,9 @@ On the hub host:
 
 ```bash
 aieyes-dashboard --hub \
-  --hub-host "H200=http://10.0.0.5:3000" \
-  --hub-host "A6000=http://10.0.0.6:3000"
-curl -s http://127.0.0.1:3000/api/hosts
+  --hub-host "H200=http://10.0.0.5:3333" \
+  --hub-host "A6000=http://10.0.0.6:3333"
+curl -s http://127.0.0.1:3333/api/hosts
 ```
 
 **Pass:** both hosts listed. Stop one agent (`systemctl stop aieyes-dashboard`

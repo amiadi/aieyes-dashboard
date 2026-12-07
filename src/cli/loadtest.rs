@@ -249,6 +249,7 @@ mod tests {
             token_interval_ms: 2,
             ttft_ms: 5,
             model: "m".into(),
+            api_key: None,
         };
         tokio::spawn(async move { axum::serve(engine, router(mock)).await.unwrap() });
 
@@ -285,5 +286,64 @@ mod tests {
         assert_eq!((c.requests, c.in_flight, c.errors), (80, 0, 0));
         // Ollama reports 8 per request; OpenAI without usage is counted, 8 too.
         assert_eq!(c.completion_tokens, 80 * 8);
+    }
+
+    /// An engine behind `--api-key` (vLLM's auth): the proxy passes the
+    /// client's bearer token through untouched, so a client with the key is
+    /// served and one without it gets the engine's 401.
+    #[tokio::test]
+    async fn the_proxy_passes_the_engine_key_through() {
+        use crate::cli::mock_engine::{router, MockEngineArgs};
+        use crate::proxy::{sessions, Proxy, ProxySpec};
+        use std::sync::Arc;
+
+        let engine = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let engine_addr = engine.local_addr().unwrap();
+        let mock = MockEngineArgs {
+            listen: engine_addr,
+            tokens: 4,
+            token_interval_ms: 1,
+            ttft_ms: 1,
+            model: "m".into(),
+            api_key: Some("secret".into()),
+        };
+        tokio::spawn(async move { axum::serve(engine, router(mock)).await.unwrap() });
+
+        let proxy_addr = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap()
+        };
+        let sessions = Arc::new(sessions::Sessions::new(sessions::Config::default()));
+        tokio::spawn(Proxy::new(sessions, false).serve(ProxySpec {
+            listen: proxy_addr,
+            upstream: format!("http://{engine_addr}"),
+        }));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        let run = |api_key: Option<&str>| LoadtestArgs {
+            url: format!("http://{proxy_addr}"),
+            compare: None,
+            api: Api::Openai,
+            model: "m".into(),
+            concurrency: 4,
+            requests: 2,
+            max_tokens: 4,
+            prompt: "hi".into(),
+            api_key: api_key.map(str::to_string),
+        };
+        let with_key = run(Some("secret"));
+        let r = measure(&with_key, &with_key.url).await.unwrap();
+        assert_eq!((r.ok, r.errors), (8, 0), "{:?}", r.first_error);
+
+        for wrong in [None, Some("wrong")] {
+            let args = run(wrong);
+            let r = measure(&args, &args.url).await.unwrap();
+            assert_eq!((r.ok, r.errors), (0, 8), "{wrong:?}");
+            assert!(
+                r.first_error.as_deref().unwrap_or("").contains("401"),
+                "{:?}",
+                r.first_error
+            );
+        }
     }
 }

@@ -1,0 +1,61 @@
+# aieyes-dashboard — Docker Compose for an air-gapped host.
+#
+# Uses the image loaded from the bundle (`docker load`) and never pulls or
+# builds. Settings come from `.env` next to this file: copy `compose.env.example`
+# to `.env` and edit it. Then:
+#
+#   docker compose up -d
+#
+# Host networking, so the agent sees the engines on the host and the session
+# proxy listens on the host's ports. Run one per GPU host (agent + proxy), and
+# on the hub machine with AIEYES_DASHBOARD_HUB=1.
+services:
+  aieyes-dashboard:
+    image: ${AIEYES_DASHBOARD_IMAGE:?set AIEYES_DASHBOARD_IMAGE in .env (see compose.env.example)}
+    pull_policy: never
+    container_name: aieyes-dashboard
+    network_mode: host
+    pid: host
+
+    # GPU metrics through the NVIDIA Container Toolkit (NVML). On the hub
+    # machine without GPUs, remove this block.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    # Read-only Docker socket: finds the Ollama/vLLM containers.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - aieyes-dashboard-state:/var/lib/aieyes-dashboard
+    group_add:
+      - "${DOCKER_GID:-999}"
+
+    environment:
+      - AIEYES_DASHBOARD_PORT=${AIEYES_DASHBOARD_PORT:-3333}
+      - AIEYES_DASHBOARD_BIND=${AIEYES_DASHBOARD_BIND:-0.0.0.0}
+      - AIEYES_DASHBOARD_STATE_DIR=/var/lib/aieyes-dashboard
+      - AIEYES_DASHBOARD_OFFLINE=${AIEYES_DASHBOARD_OFFLINE:-1}
+      # Bare names: passed only when set in .env.
+      - AIEYES_DASHBOARD_ENGINE
+      - AIEYES_DASHBOARD_ENGINE_URL
+      # vLLM started with --api-key: the same key, paired by position with
+      # ENGINE_URL, or PROVIDER_API_KEY for every engine without its own.
+      - AIEYES_DASHBOARD_ENGINE_API_KEY
+      - AIEYES_DASHBOARD_PROVIDER_API_KEY
+      - AIEYES_DASHBOARD_PROXY
+      - AIEYES_DASHBOARD_PROXY_TRUST_FORWARDED=${AIEYES_DASHBOARD_PROXY_TRUST_FORWARDED:-0}
+      - AIEYES_DASHBOARD_SESSION_IDLE_SECS
+      - AIEYES_DASHBOARD_SESSION_EXPIRE_SECS
+      - AIEYES_DASHBOARD_HUB=${AIEYES_DASHBOARD_HUB:-0}
+      - AIEYES_DASHBOARD_HUB_HOSTS
+      - RUST_LOG=${RUST_LOG:-info}
+
+    restart: unless-stopped
+
+volumes:
+  aieyes-dashboard-state:
+    name: aieyes-dashboard-state
