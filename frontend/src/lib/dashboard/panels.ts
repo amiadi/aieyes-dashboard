@@ -91,6 +91,15 @@ export const PANEL_TYPES = {
   // The only engine panel that binds to nothing: it is about the host, not
   // about one target.
   'engines-overview': { binds: 'none', title: 'All Engines' },
+  // Who is loading the engines: the session proxy's clients, heaviest first.
+  // About the host, like the overview above it; narrowed by the page's model
+  // switcher rather than by a binding. A ranking, not a series: no window.
+  'client-sessions': {
+    binds: 'none',
+    title: 'Client Sessions',
+    size: { w: 6, h: 4 },
+    windowed: false,
+  },
   'engine-status': { binds: 'engine', title: 'Engine' },
   'engine-prefill-throughput': {
     binds: 'engine',

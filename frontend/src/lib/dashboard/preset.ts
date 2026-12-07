@@ -27,13 +27,12 @@
  * first band is three placeholders, and the hardware an operator can still use
  * starts one band down.
  *
- * **One page**, not several. A second preset page could only be another
- * arrangement of the same panels — the pages worth having are the ones an
- * operator builds for their own workload, and a page they did not ask for is a
- * tab they have to delete. That is why another arrangement is a starting layout
- * a new page is made from on request, and never a second page here. The one
- * page tiles the grid exactly, so the desktop layout fills the viewport without
- * scrolling.
+ * **Two pages** in this build. Upstream ships one, reasoning that a second
+ * page could only rearrange the same panels. This build adds the session proxy
+ * (ADR-0007), whose question — who is loading the engines — the overview does
+ * not ask, so it gets a page of its own: the client sessions ranked by load,
+ * beside the engine figures they explain. Every page tiles the grid exactly,
+ * so the desktop layout fills the viewport without scrolling.
  *
  * **No log panel**, on any page. The log viewer is off by default in every
  * deployment, so a preset that placed one would open a stock install on a panel
@@ -92,6 +91,20 @@ export function defaultDashboardDocument(): DashboardDocument {
           panel('memory', 'memory', { x: 3, y: 6, w: 3, h: 2 }),
           panel('disk', 'disk-io', { x: 6, y: 6, w: 3, h: 2 }),
           panel('network', 'network-io', { x: 9, y: 6, w: 3, h: 2 }),
+        ],
+      },
+      {
+        id: 'sessions',
+        name: 'Sessions',
+        panels: [
+          // Who is loading the host leads at double-and-a-bit width, with
+          // every engine's totals beside it; the per-engine figures below
+          // follow the page's model switcher, as the sessions table does.
+          panel('clients', 'client-sessions', { x: 0, y: 0, w: 8, h: 5 }),
+          panel('all-engines', 'engines-overview', { x: 8, y: 0, w: 4, h: 5 }),
+          panel('requests', 'engine-requests', { x: 0, y: 5, w: 4, h: 3 }),
+          panel('decode', 'engine-decode-throughput', { x: 4, y: 5, w: 4, h: 3 }),
+          panel('latency', 'engine-latency', { x: 8, y: 5, w: 4, h: 3 }),
         ],
       },
     ],

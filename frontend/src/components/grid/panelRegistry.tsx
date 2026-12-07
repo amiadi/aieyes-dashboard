@@ -15,6 +15,7 @@
 import type { ComponentType, ReactElement } from 'react'
 import { isKnownPanelType, type PanelType } from '@/lib/dashboard/panels'
 import type { DashboardPanel } from '@/lib/dashboard/schema'
+import { ClientSessionsPanel } from './panels/ClientSessionsPanel'
 import { CpuCoresPanel } from './panels/CpuCoresPanel'
 import { CpuUtilizationPanel } from './panels/CpuUtilizationPanel'
 import { DiskIoPanel } from './panels/DiskIoPanel'
@@ -71,6 +72,7 @@ const PANEL_CONTENT: Partial<Record<PanelType, ComponentType<PanelContentProps>>
   'engine-spec-decode': EngineSpecDecodePanel,
   'engine-status': EngineStatusPanel,
   'engines-overview': EnginesOverviewPanel,
+  'client-sessions': ClientSessionsPanel,
   'inference-timeline': InferenceTimelinePanel,
   logs: LogsPanel,
 }
