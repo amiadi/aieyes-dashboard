@@ -18,6 +18,19 @@ private to their host.
 
 ## 1. Build the bundle (connected machine)
 
+The build machine needs:
+
+| Tool | Version | Install |
+| --- | --- | --- |
+| Node.js + npm | 20.19+, 22.12+ or 24+ (Vite's range) | `nvm install 24` ([nvm](https://github.com/nvm-sh/nvm)) or [NodeSource](https://github.com/nodesource/distributions). Ubuntu's apt `nodejs` is too old. |
+| Rust (`cargo`, `rustc`) | the `rust-version` in `Cargo.toml` or newer (1.95 today) | [rustup](https://rustup.rs), then `rustup update stable`. Apt's `cargo` is too old for `Cargo.lock` v4. |
+| Docker with BuildKit | only for `--with-docker` | Docker Engine plus `docker-buildx-plugin` from [Docker's apt repository](https://docs.docker.com/engine/install/ubuntu/) |
+
+The script checks all of these first and stops before building anything,
+listing every missing or outdated tool with its fix. Run only the check with
+`./deploy/airgap/build-bundle.sh --check` (add `--with-docker` to include
+Docker). A failed build leaves no partial bundle in `dist/`.
+
 ```bash
 git clone <your repository> && cd aieyes-dashboard
 ./deploy/airgap/build-bundle.sh                 # binary + systemd
@@ -213,3 +226,7 @@ Remove: `sudo aieyes-dashboard service uninstall` (add `--purge` to delete
 | Clients get `401` through the proxy | The client's own key; the proxy only passes it on |
 | Token figures marked `*` | vLLM without `--enable-force-include-usage` — counts are estimated |
 | Page waits on fonts or avatars | `AIEYES_DASHBOARD_OFFLINE=1` missing on that host |
+| Bundle build: `SyntaxError: Unexpected token '?'` from `tsc`, after many `npm WARN EBADENGINE` lines | Node.js too old (apt ships v12). Install Node 24 with nvm or NodeSource; the script's preflight now catches this |
+| Bundle build: `failed to parse lock file ... lock file version 4 requires -Znext-lockfile-bump` | `cargo` from apt is too old. Install Rust with rustup and put `~/.cargo/bin` first on `PATH`. Do not edit `Cargo.lock` |
+| Bundle build: `the --chmod option requires BuildKit` | Docker without BuildKit. Install `docker-buildx-plugin`, or build with `--with-compose` and bring the image another way |
+| `dist/` holds a bundle folder but no `.tar.gz` / `.sha256` | Left by a failed run of an older script. Delete it and build again; the current script only moves a finished bundle into `dist/` |
