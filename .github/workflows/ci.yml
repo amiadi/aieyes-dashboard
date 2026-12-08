@@ -37,6 +37,8 @@ jobs:
               - '.github/workflows/ci.yml'
             installer:
               - 'deploy/host/install.sh'
+              - 'deploy/airgap/**'
+              - 'Cargo.toml'
               - 'deploy/host/systemd/**'
               - 'deploy/host/config.env.example'
               - '.github/workflows/ci.yml'
@@ -132,6 +134,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: shellcheck install.sh
         run: shellcheck deploy/host/install.sh
+      - name: shellcheck air-gap bundle scripts
+        run: shellcheck deploy/airgap/build-bundle.sh deploy/airgap/test-build-bundle.sh
+      - name: build-bundle.sh preflight tests
+        run: ./deploy/airgap/test-build-bundle.sh
       - name: systemd-analyze verify
         run: |
           # systemd-analyze exits non-zero on validation errors but can spit
