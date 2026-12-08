@@ -8,7 +8,7 @@ vLLM, SGLang, llama.cpp, infernix and Hibana engine statistics (plus status and 
 models for Ollama) and streams them over WebSocket to a React frontend.
 
 AIEyes Dashboard is a personal fork of
-[spark-dashboard](https://github.com/niklasfrick/spark-dashboard) by Niklas
+[AIEyes Dashboard](https://github.com/niklasfrick/spark-dashboard) by Niklas
 Frick (MIT), extended for multi-host Ollama/vLLM monitoring, a central hub and
 per-client session tracking.
 
