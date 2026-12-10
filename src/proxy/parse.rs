@@ -10,6 +10,11 @@
 //!   last event only when asked to (`stream_options.include_usage`, or vLLM's
 //!   `--enable-force-include-usage`). Without it, generated tokens are counted
 //!   one per content chunk, which is what vLLM and Ollama send.
+//! - The OpenAI Responses API (`/v1/responses`) and the Anthropic Messages
+//!   API (`/v1/messages`), which vLLM and recent Ollama also serve and which
+//!   coding clients (VS Code custom endpoints, opencode, omp) can be set to
+//!   use. Streams are server-sent events typed by a `type` field; both report
+//!   `input_tokens` / `output_tokens` at the end.
 //!
 //! Anything else passes through unread.
 
@@ -24,6 +29,10 @@ pub enum Route {
     OpenAiGenerate,
     /// OpenAI `/v1/embeddings`.
     OpenAiEmbed,
+    /// OpenAI Responses `/v1/responses`.
+    OpenAiResponses,
+    /// Anthropic Messages `/v1/messages`.
+    AnthropicMessages,
 }
 
 impl Route {
@@ -32,11 +41,21 @@ impl Route {
         if method != axum::http::Method::POST {
             return None;
         }
-        match path.trim_end_matches('/') {
+        // A base URL configured with a trailing slash gives `/v1//chat/...`;
+        // the engines accept it, so the proxy must count it too.
+        let mut normalized = String::with_capacity(path.len());
+        for c in path.chars() {
+            if !(c == '/' && normalized.ends_with('/')) {
+                normalized.push(c);
+            }
+        }
+        match normalized.trim_end_matches('/') {
             "/api/generate" | "/api/chat" => Some(Self::OllamaGenerate),
             "/api/embed" | "/api/embeddings" => Some(Self::OllamaEmbed),
             "/v1/chat/completions" | "/v1/completions" => Some(Self::OpenAiGenerate),
             "/v1/embeddings" => Some(Self::OpenAiEmbed),
+            "/v1/responses" => Some(Self::OpenAiResponses),
+            "/v1/messages" => Some(Self::AnthropicMessages),
             _ => None,
         }
     }
@@ -142,6 +161,8 @@ impl Observer {
         match self.route {
             Route::OllamaGenerate | Route::OllamaEmbed => self.ollama(&value, observed),
             Route::OpenAiGenerate | Route::OpenAiEmbed => self.openai(&value, observed),
+            Route::OpenAiResponses => self.responses(&value, observed),
+            Route::AnthropicMessages => self.messages(&value, observed),
         }
     }
 
@@ -202,6 +223,83 @@ impl Observer {
     }
 }
 
+impl Observer {
+    /// The usage object of a Responses API answer: `input_tokens` and
+    /// `output_tokens`, at the top of a non-streamed answer or under
+    /// `response` in the stream's closing event.
+    fn responses(&mut self, v: &serde_json::Value, observed: &mut Observed) {
+        let kind = v.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        let usage = v
+            .get("usage")
+            .or_else(|| v.get("response").and_then(|r| r.get("usage")))
+            .filter(|u| u.is_object());
+        if let Some(usage) = usage {
+            if let Some(n) = usage.get("input_tokens").and_then(|n| n.as_u64()) {
+                self.prompt_tokens = Some(n);
+            }
+            if let Some(n) = usage.get("output_tokens").and_then(|n| n.as_u64()) {
+                self.completion_tokens = Some(n);
+            }
+        }
+        let text_delta = matches!(
+            kind,
+            "response.output_text.delta"
+                | "response.reasoning_text.delta"
+                | "response.reasoning_summary_text.delta"
+        );
+        if text_delta
+            && v.get("delta")
+                .and_then(|d| d.as_str())
+                .is_some_and(|d| !d.is_empty())
+        {
+            observed.chunks += 1;
+        }
+    }
+
+    /// The Anthropic Messages API: `message_start` carries the input tokens,
+    /// each `content_block_delta` with text or thinking is a generated chunk,
+    /// and `message_delta` the final output count. A non-streamed answer is
+    /// one `message` with its `usage`.
+    fn messages(&mut self, v: &serde_json::Value, observed: &mut Observed) {
+        let kind = v.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        let usage = match kind {
+            "message_start" => v.get("message").and_then(|m| m.get("usage")),
+            _ => v.get("usage"),
+        }
+        .filter(|u| u.is_object());
+        if let Some(usage) = usage {
+            let input: Vec<u64> = [
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "cache_read_input_tokens",
+            ]
+            .iter()
+            .filter_map(|k| usage.get(*k).and_then(|n| n.as_u64()))
+            .collect();
+            if !input.is_empty() {
+                self.prompt_tokens = Some(input.iter().sum());
+            }
+            if let Some(n) = usage.get("output_tokens").and_then(|n| n.as_u64()) {
+                // `message_start` reports a placeholder output count; the
+                // closing `message_delta` (or a non-streamed `message`) the
+                // real one.
+                if kind != "message_start" {
+                    self.completion_tokens = Some(n);
+                }
+            }
+        }
+        if kind == "content_block_delta" {
+            let delta = v.get("delta");
+            let text = delta
+                .and_then(|d| d.get("text").or_else(|| d.get("thinking")))
+                .and_then(|t| t.as_str());
+            if text.is_some_and(|t| !t.is_empty()) {
+                observed.chunks += 1;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,6 +322,23 @@ mod tests {
         assert_eq!(Route::of(&Method::GET, "/api/chat"), None);
         assert_eq!(Route::of(&Method::POST, "/api/pull"), None);
         assert_eq!(Route::of(&Method::GET, "/v1/models"), None);
+        assert_eq!(
+            Route::of(&Method::POST, "/v1/responses"),
+            Some(Route::OpenAiResponses)
+        );
+        assert_eq!(
+            Route::of(&Method::POST, "/v1/messages"),
+            Some(Route::AnthropicMessages)
+        );
+        // A base URL with a trailing slash doubles the separator.
+        assert_eq!(
+            Route::of(&Method::POST, "/v1//chat/completions"),
+            Some(Route::OpenAiGenerate)
+        );
+        assert_eq!(
+            Route::of(&Method::POST, "//api/chat"),
+            Some(Route::OllamaGenerate)
+        );
     }
 
     #[test]
@@ -308,5 +423,51 @@ mod tests {
         o.feed(&vec![b'x'; MAX_LINE_BYTES + 1]);
         o.feed(b"\n{\"done\":true,\"eval_count\":4}\n");
         assert_eq!(o.completion_tokens, Some(4));
+    }
+
+    #[test]
+    fn a_responses_stream_counts_text_deltas_and_reads_the_closing_usage() {
+        let mut o = Observer::new(Route::OpenAiResponses);
+        let body = concat!(
+            "event: response.created\n",
+            "data: {\"type\":\"response.created\",\"response\":{\"id\":\"r\",\"usage\":null}}\n\n",
+            "event: response.output_text.delta\n",
+            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hi\"}\n\n",
+            "data: {\"type\":\"response.reasoning_text.delta\",\"delta\":\"hm\"}\n\n",
+            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"\"}\n\n",
+            "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":11,\"output_tokens\":3}}}\n\n"
+        );
+        assert_eq!(o.feed(body.as_bytes()).chunks, 2);
+        assert_eq!(o.prompt_tokens, Some(11));
+        assert_eq!(o.completion_tokens, Some(3));
+
+        let mut o = Observer::new(Route::OpenAiResponses);
+        o.feed(
+            br#"{"object":"response","output":[],"usage":{"input_tokens":4,"output_tokens":9}}"#,
+        );
+        assert_eq!(o.finish().chunks, 0);
+        assert_eq!((o.prompt_tokens, o.completion_tokens), (Some(4), Some(9)));
+    }
+
+    #[test]
+    fn a_messages_stream_counts_text_deltas_and_reads_the_final_output_count() {
+        let mut o = Observer::new(Route::AnthropicMessages);
+        let body = concat!(
+            "event: message_start\n",
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":20,\"cache_read_input_tokens\":5,\"output_tokens\":1}}}\n\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"so\"}}\n\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi\"}}\n\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{}\"}}\n\n",
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":7}}\n\n",
+            "data: {\"type\":\"message_stop\"}\n\n"
+        );
+        assert_eq!(o.feed(body.as_bytes()).chunks, 2);
+        assert_eq!(o.prompt_tokens, Some(25));
+        assert_eq!(o.completion_tokens, Some(7));
+
+        let mut o = Observer::new(Route::AnthropicMessages);
+        o.feed(br#"{"type":"message","content":[{"type":"text","text":"Hi"}],"usage":{"input_tokens":3,"output_tokens":2}}"#);
+        assert_eq!(o.finish().chunks, 0);
+        assert_eq!((o.prompt_tokens, o.completion_tokens), (Some(3), Some(2)));
     }
 }

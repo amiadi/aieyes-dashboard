@@ -587,7 +587,8 @@ aieyes-dashboard \
 The proxy forwards everything unchanged — streaming both ways, API keys
 included, no timeouts — and accounts each inference request
 (`/api/generate`, `/api/chat`, `/api/embed`, `/v1/chat/completions`,
-`/v1/completions`, `/v1/embeddings`) to the client's source IP. The snapshot's
+`/v1/completions`, `/v1/embeddings`, `/v1/responses`, `/v1/messages`) to the
+client's source IP. The snapshot's
 `sessions` field lists every client with requests in flight, requests,
 prompt/generated tokens, tokens per second (10 s window), mean time to first
 token, errors, and the same per model. `GET /api/sessions` returns the same
