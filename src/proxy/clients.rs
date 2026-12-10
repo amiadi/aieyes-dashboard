@@ -7,7 +7,7 @@
 //!
 //! | Client | Read from | Checked against |
 //! | --- | --- | --- |
-//! | VS Code (Copilot Chat) | `User-Agent: GitHubCopilotChat/<v>`; `X-Interaction-Type: conversation-subagent` on a sub-agent's request | vscode-copilot-chat 0.44 and Copilot 0.79 in microsoft/vscode; 0.61 seen on the operator's machines |
+//! | VS Code (Copilot Chat) | `User-Agent: GitHubCopilotChat/<v>`; `X-Interaction-Type: conversation-subagent` on a sub-agent's request; `x-onbehalf-extension-id` when another extension calls the model through Copilot | vscode-copilot-chat 0.44 and Copilot 0.79 in microsoft/vscode; 0.61 seen on the operator's machines |
 //! | opencode 2.x | `User-Agent: opencode/<channel>/<v>/<app>`; `x-opencode-session-id`, `x-opencode-parent-session-id` | opencode 2.2.5 and 2.5.1 `session/model-request.ts`; `opencode/latest/2.2.5/desktop` seen on the operator's machines |
 //! | Open WebUI | `X-OpenWebUI-User-Name` / `-User-Id`, sent when its `ENABLE_FORWARD_USER_INFO_HEADERS=true` | open-webui 0.14.0 `utils/headers.py` |
 //! | omp (oh-my-pi) | `User-Agent: omp/<v>`; `x-session-id` | oh-my-pi 19.4.11 `inference-headers.ts`; a task sub-agent runs in its own session (`task/executor.ts`) but its requests carry no parent id |
@@ -92,7 +92,18 @@ pub fn native_agent(headers: &HeaderMap) -> (Option<String>, Option<String>) {
         return (Some(session), None);
     }
     // VS Code names no session, so its requests are one agent per machine.
+    // Another extension calling a model through Copilot's language model API
+    // is named in `x-onbehalf-extension-id` (`<publisher.name>/<version>`):
+    // that extension is an agent of its own, under VS Code.
     if label(headers, "user-agent").is_some_and(|ua| ua.starts_with("GitHubCopilotChat/")) {
+        if let Some(extension) = label(headers, "x-onbehalf-extension-id") {
+            let id = extension
+                .split('/')
+                .next()
+                .unwrap_or(&extension)
+                .to_string();
+            return (Some(id), Some(VSCODE_AGENT.into()));
+        }
         return (Some(VSCODE_AGENT.into()), None);
     }
     (None, None)
@@ -162,6 +173,16 @@ mod tests {
             ("x-interaction-type", "conversation-subagent"),
         ]);
         assert!(is_vscode_subagent(&h));
+
+        // Another extension using Copilot's language model API.
+        let h = headers(&[
+            ("user-agent", "GitHubCopilotChat/0.61.0"),
+            ("x-onbehalf-extension-id", "acme.reviewer/1.2.3"),
+        ]);
+        assert_eq!(
+            native_agent(&h),
+            (Some("acme.reviewer".into()), Some(VSCODE_AGENT.into()))
+        );
     }
 
     #[test]

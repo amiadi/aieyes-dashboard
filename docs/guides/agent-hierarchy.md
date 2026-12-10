@@ -188,8 +188,26 @@ lose; sub-agents then show as **vscode-ami · subagent** under
 **vscode-ami**. VS Code ignores `X-Forwarded-For` and some other headers in
 `requestHeaders`, but not the `X-AIEyes-*` ones.
 
+When another VS Code extension calls a model through Copilot's language
+model API, VS Code adds `x-onbehalf-extension-id: <publisher.name>/<version>`.
+That extension then shows as its own agent under **VS Code**.
+
+What VS Code's other headers mean, from the Copilot Chat source and seen on a
+lab machine (`GitHubCopilotChat/0.61.0`):
+
+| Header | Meaning | Used |
+| --- | --- | --- |
+| `x-interaction-type` | `conversation-agent`, `conversation-subagent`, `conversation-compaction`, `conversation-background`, … | Yes: `conversation-subagent` makes the sub-agent row |
+| `x-onbehalf-extension-id` | the extension calling through Copilot | Yes: that extension is an agent |
+| `x-interaction-id` | a new id per message the user sends; a sub-agent's requests share their turn's id. One value per VS Code window, so parallel chats overwrite it (the source calls it approximate) | No: it would add a row per message, not per agent |
+| `x-agent-task-id`, `x-request-id` | a new id per request | No |
+| `x-initiator` | `user` for the request answering the user, `agent` for the follow-up requests of a tool loop | No: both belong to the same agent |
+| `openai-intent` | where the request came from (panel, agent mode, inline, …) | No |
+| `x-github-api-version`, `x-vscode-user-agent-library-version` | protocol versions | No |
+
 Not possible: telling one VS Code sub-agent from another, or one chat from
-another. VS Code does not put a chat or sub-agent id on the request.
+another. No header carries a sub-agent or chat id; the sub-agent invocation
+id VS Code has internally is not sent.
 
 Not checked: the official **Ollama** extension for VS Code (which replaces the
 built-in Ollama provider). Its headers are unknown; use Custom Endpoint with
