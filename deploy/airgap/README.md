@@ -9,6 +9,7 @@ Everything needed to run the dashboard on hosts with no internet access:
 | `SHA256SUMS`                 | Checksums of every file in the bundle                    |
 | `docs/airgap-deployment.md`  | Step-by-step install, configuration and live checks      |
 | `docs/airgap-load-testing.md`| Load and proxy tests on the real servers                 |
+| `docs/agent-hierarchy.md`   | Agent headers for the Agents page; checking what clients send |
 | `docker-compose.yml`, `compose.env.example` | Only in a `--with-compose` or `--with-docker` bundle |
 | `aieyes-dashboard-image-*.tar.gz` | Only in a `--with-docker` bundle |
 
