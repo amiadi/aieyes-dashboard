@@ -30,7 +30,8 @@ new_tree() {
     cp "$REPO/Cargo.toml" "$root/"
     for f in deploy/host/config.env.example deploy/airgap/README.md \
         deploy/airgap/docker-compose.yml deploy/airgap/compose.env.example \
-        docs/guides/airgap-deployment.md docs/guides/airgap-load-testing.md; do
+        docs/guides/airgap-deployment.md docs/guides/airgap-load-testing.md \
+        docs/guides/agent-hierarchy.md; do
         cp "$REPO/$f" "$root/$f"
     done
     echo "$root"
