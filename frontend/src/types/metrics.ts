@@ -47,6 +47,9 @@ export interface SessionReport {
   hostname?: string | null
   /** `X-AIEyes-OS` as the client reported it; never guessed. */
   os?: string | null
+  /** The client program, from its User-Agent or its own headers (e.g.
+   *  "VS Code (Copilot Chat 0.44.0)", "opencode 2.5.1"); null when unknown. */
+  client?: string | null
   /** A request in flight, or one within `idle_after_s`. */
   active: boolean
   in_flight: number

@@ -111,6 +111,11 @@ function MachineCard({
           )}
         </Field>
         <Field label="OS">{machine.os ?? <Unknown />}</Field>
+        {machine.clients.length > 0 && (
+          <Field label="Client" title={machine.clients.join(', ')}>
+            {machine.clients.join(', ')}
+          </Field>
+        )}
         <span className="flex items-center gap-1.5">
           <Chip>{plural(machine.agentCount, 'agent')}</Chip>
           {machine.subAgentCount > 0 && (
@@ -221,6 +226,11 @@ function AgentRow({
           ) : (
             <span className="truncate" title={node.id}>
               {node.id}
+            </span>
+          )}
+          {s?.client && (
+            <span className="shrink-0 text-[10px] text-zinc-500" title="Client program">
+              {s.client}
             </span>
           )}
           {node.id !== null && !s && (

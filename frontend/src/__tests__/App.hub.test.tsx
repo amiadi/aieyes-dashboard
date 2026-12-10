@@ -171,6 +171,7 @@ describe('the Agents page', () => {
             agent_id: 'planner',
             hostname: 'build-01',
             os: 'Ubuntu 24.04',
+            client: 'opencode 2.5.1',
           },
           {
             ...client('10.0.0.31', [sessionModel('llama3:8b', { in_flight: 2 })]),
@@ -196,9 +197,11 @@ describe('the Agents page', () => {
     expect(within(machine).getByText('Ubuntu 24.04')).toBeInTheDocument()
     expect(within(machine).getByText('1 agent')).toBeInTheDocument()
     expect(within(machine).getByText('1 sub-agent')).toBeInTheDocument()
+    // The client program, on the machine and on the agent that used it.
+    expect(within(machine).getAllByText('opencode 2.5.1')).toHaveLength(2)
     const rows = within(machine).getAllByRole('row').slice(1)
     expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual([
-      'planner',
+      'planneropencode 2.5.1',
       'coder',
     ])
     expect(within(rows[0]).getByText('Yes · 1')).toBeInTheDocument()

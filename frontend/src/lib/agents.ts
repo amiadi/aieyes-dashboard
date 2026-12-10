@@ -47,6 +47,8 @@ export interface ClientMachine {
   hostnames: string[]
   /** The most recently reported OS, or null when none was sent. */
   os: string | null
+  /** Every distinct client program seen from this address, by name. */
+  clients: string[]
   /** Top-level agents first, by load; the unnamed traffic, if any, last. */
   agents: AgentNode[]
   /** Named agents that are not sub-agents. */
@@ -199,6 +201,7 @@ function machine(ip: string, sessions: SessionReport[]): ClientMachine {
     hostname: hostnames[0] ?? null,
     hostnames: [...new Set(hostnames)],
     os: reported((s) => s.os)[0] ?? null,
+    clients: [...new Set(reported((s) => s.client))].sort(),
     agents: roots,
     agentCount: named.length,
     subAgentCount: named.reduce((t, r) => t + countAll(r), 0),

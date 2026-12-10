@@ -121,3 +121,17 @@ describe('buildClientTree', () => {
     expect(m.agents.map((a) => a.id)).toEqual([null])
   })
 })
+
+describe('client programs', () => {
+  it('lists each client program a machine used, once', () => {
+    const [m] = buildClientTree(
+      sessions([
+        agent('10.0.0.5', 'ses_a', { client: 'opencode 2.5.1' }),
+        agent('10.0.0.5', 'ses_b', { client: 'opencode 2.5.1' }),
+        agent('10.0.0.5', 'VS Code', { client: 'VS Code (Copilot Chat 0.44.0)' }),
+        agent('10.0.0.5', null),
+      ]),
+    )
+    expect(m.clients).toEqual(['VS Code (Copilot Chat 0.44.0)', 'opencode 2.5.1'])
+  })
+})
