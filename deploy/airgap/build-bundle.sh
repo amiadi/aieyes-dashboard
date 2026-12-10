@@ -201,6 +201,7 @@ install -m 0644 deploy/host/config.env.example "$STAGE/config.env.example"
 install -m 0644 deploy/airgap/README.md "$STAGE/README.md"
 install -m 0644 docs/guides/airgap-deployment.md "$STAGE/docs/"
 install -m 0644 docs/guides/airgap-load-testing.md "$STAGE/docs/"
+install -m 0644 docs/guides/agent-hierarchy.md "$STAGE/docs/"
 
 if [[ $WITH_DOCKER -eq 1 ]]; then
     echo "==> Building and saving the Docker image"

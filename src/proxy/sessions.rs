@@ -1,8 +1,11 @@
 //! Who is using the engines behind the proxy, and how hard.
 //!
-//! A **session** is one client address. The engines' APIs have no notion of a
-//! session, so the proxy defines one: every request from the same source IP
-//! within [`Config::expire_after`] of the last belongs to it. A session is
+//! A **session** is one client: a source IP, and — when the client names
+//! itself with the `X-AIEyes-Agent-Id` header — one agent on that address.
+//! The engines' APIs have no notion of a session, so the proxy defines one:
+//! every request with the same [`ClientKey`] within [`Config::expire_after`]
+//! of the last belongs to it. A client that sends no agent header is one
+//! session per address, exactly as before agents were known. A session is
 //! **active** while it has a request in flight or sent one within
 //! [`Config::idle_after`]; it is dropped once idle for `expire_after`.
 //!
@@ -19,6 +22,41 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The window over which tokens per second are measured.
 pub const RATE_WINDOW: Duration = Duration::from_secs(10);
+
+/// Most distinct agents remembered per client address. Requests from further
+/// agents on that address are counted on its unnamed session, so a client
+/// that invents a new id per request cannot grow the table without bound.
+pub const MAX_AGENTS_PER_IP: usize = 256;
+
+/// What a session is keyed by: the client's address and, when it sent one,
+/// the agent id it named itself with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ClientKey {
+    pub ip: String,
+    pub agent_id: Option<String>,
+}
+
+impl ClientKey {
+    /// A client known only by its address.
+    pub fn ip(ip: impl Into<String>) -> Self {
+        Self {
+            ip: ip.into(),
+            agent_id: None,
+        }
+    }
+}
+
+/// What a client says about itself, beyond its key. Self-reported labels,
+/// shown as sent and never guessed: absent stays absent.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClientInfo {
+    /// The agent that started this one, when it is a sub-agent.
+    pub parent_agent_id: Option<String>,
+    pub hostname: Option<String>,
+    pub os: Option<String>,
+    /// The client program, from its `User-Agent` or its own headers.
+    pub client: Option<String>,
+}
 
 /// Session timing, from the command line.
 #[derive(Clone, Copy, Debug)]
@@ -82,6 +120,7 @@ struct Usage {
 
 #[derive(Debug)]
 struct Session {
+    info: ClientInfo,
     first_seen_ms: u64,
     last_seen: Instant,
     last_seen_ms: u64,
@@ -109,6 +148,17 @@ pub struct ModelReport {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SessionReport {
     pub client_ip: String,
+    /// The `X-AIEyes-Agent-Id` the client sent; null for a plain client.
+    pub agent_id: Option<String>,
+    /// The `X-AIEyes-Parent-Agent-Id` it sent: set on a sub-agent.
+    pub parent_agent_id: Option<String>,
+    /// The `X-AIEyes-Hostname` it sent; null when it sent none.
+    pub hostname: Option<String>,
+    /// The `X-AIEyes-OS` it sent; null when it sent none.
+    pub os: Option<String>,
+    /// The client program, e.g. `VS Code (Copilot Chat 0.44.0)` or the first
+    /// token of an unknown `User-Agent`; null when it sent none.
+    pub client: Option<String>,
     pub active: bool,
     pub in_flight: u32,
     pub requests: u64,
@@ -146,7 +196,7 @@ pub struct SessionsReport {
 pub struct Sessions {
     config: Config,
     routes: Mutex<Vec<ProxyRoute>>,
-    inner: Mutex<HashMap<String, Session>>,
+    inner: Mutex<HashMap<ClientKey, Session>>,
     start: Instant,
 }
 
@@ -177,7 +227,7 @@ impl Sessions {
 
     fn with_usage<R>(
         &self,
-        client: &str,
+        client: &ClientKey,
         upstream: &str,
         model: &str,
         f: impl FnOnce(&mut Usage, u64) -> R,
@@ -185,7 +235,8 @@ impl Sessions {
         let now = Instant::now();
         let second = self.second(now);
         let mut inner = lock(&self.inner);
-        let session = inner.entry(client.to_string()).or_insert_with(|| Session {
+        let session = inner.entry(client.clone()).or_insert_with(|| Session {
+            info: ClientInfo::default(),
             first_seen_ms: unix_ms(),
             last_seen: now,
             last_seen_ms: unix_ms(),
@@ -200,16 +251,68 @@ impl Sessions {
         f(usage, second)
     }
 
-    /// A request started.
-    pub fn begin(&self, client: &str, upstream: &str, model: &str) {
-        self.with_usage(client, upstream, model, |u, _| {
+    /// A request started. Returns the key it is counted under — `client`,
+    /// or the address alone once that address has [`MAX_AGENTS_PER_IP`]
+    /// other agents — which the rest of the request's calls must use.
+    pub fn begin(
+        &self,
+        client: &ClientKey,
+        info: &ClientInfo,
+        upstream: &str,
+        model: &str,
+    ) -> ClientKey {
+        let mut key = client.clone();
+        let mut info = info.clone();
+        if key.agent_id.is_some() {
+            let inner = lock(&self.inner);
+            if !inner.contains_key(&key) {
+                let agents = inner
+                    .keys()
+                    .filter(|k| k.ip == key.ip && k.agent_id.is_some())
+                    .count();
+                if agents >= MAX_AGENTS_PER_IP {
+                    key.agent_id = None;
+                    info.parent_agent_id = None;
+                }
+            }
+        }
+        self.with_session(&key, |session| {
+            let known = &mut session.info;
+            if key.agent_id.is_some() {
+                known.parent_agent_id = info.parent_agent_id.clone();
+            }
+            if info.hostname.is_some() {
+                known.hostname = info.hostname.clone();
+            }
+            if info.os.is_some() {
+                known.os = info.os.clone();
+            }
+            if info.client.is_some() {
+                known.client = info.client.clone();
+            }
+        });
+        self.with_usage(&key, upstream, model, |u, _| {
             u.in_flight += 1;
             u.requests += 1;
         });
+        key
+    }
+
+    fn with_session(&self, client: &ClientKey, f: impl FnOnce(&mut Session)) {
+        let now = Instant::now();
+        let mut inner = lock(&self.inner);
+        let session = inner.entry(client.clone()).or_insert_with(|| Session {
+            info: ClientInfo::default(),
+            first_seen_ms: unix_ms(),
+            last_seen: now,
+            last_seen_ms: unix_ms(),
+            models: BTreeMap::new(),
+        });
+        f(session);
     }
 
     /// The first generated content arrived, `ttft` after the request began.
-    pub fn first_token(&self, client: &str, upstream: &str, model: &str, ttft: Duration) {
+    pub fn first_token(&self, client: &ClientKey, upstream: &str, model: &str, ttft: Duration) {
         self.with_usage(client, upstream, model, |u, _| {
             u.ttft_ms_sum += ttft.as_secs_f64() * 1000.0;
             u.ttft_count += 1;
@@ -217,7 +320,7 @@ impl Sessions {
     }
 
     /// `tokens` more were generated, as counted from the stream.
-    pub fn generated(&self, client: &str, upstream: &str, model: &str, tokens: u64) {
+    pub fn generated(&self, client: &ClientKey, upstream: &str, model: &str, tokens: u64) {
         self.with_usage(client, upstream, model, |u, second| {
             u.completion_tokens += tokens;
             u.rate.add(second, tokens);
@@ -228,7 +331,7 @@ impl Sessions {
     /// for it; `usage` is what the engine reported, if anything.
     pub fn end(
         &self,
-        client: &str,
+        client: &ClientKey,
         upstream: &str,
         model: &str,
         counted: u64,
@@ -265,7 +368,7 @@ impl Sessions {
 
         let mut clients: Vec<SessionReport> = inner
             .iter_mut()
-            .map(|(ip, s)| {
+            .map(|(key, s)| {
                 let models: Vec<ModelReport> = s
                     .models
                     .iter_mut()
@@ -286,7 +389,12 @@ impl Sessions {
                 let ttft_sum: f64 = s.models.values().map(|u| u.ttft_ms_sum).sum();
                 let in_flight = models.iter().map(|m| m.in_flight).sum();
                 SessionReport {
-                    client_ip: ip.clone(),
+                    client_ip: key.ip.clone(),
+                    agent_id: key.agent_id.clone(),
+                    parent_agent_id: s.info.parent_agent_id.clone(),
+                    hostname: s.info.hostname.clone(),
+                    os: s.info.os.clone(),
+                    client: s.info.client.clone(),
                     active: in_flight > 0
                         || now.duration_since(s.last_seen) < self.config.idle_after,
                     in_flight,
@@ -309,6 +417,7 @@ impl Sessions {
                 .then(b.tokens_per_s.total_cmp(&a.tokens_per_s))
                 .then(b.completion_tokens.cmp(&a.completion_tokens))
                 .then(a.client_ip.cmp(&b.client_ip))
+                .then(a.agent_id.cmp(&b.agent_id))
         });
 
         SessionsReport {
@@ -336,12 +445,16 @@ mod tests {
 
     const UP: &str = "http://127.0.0.1:11434";
 
+    fn k(ip: &str) -> ClientKey {
+        ClientKey::ip(ip)
+    }
+
     #[test]
     fn a_session_counts_requests_tokens_and_in_flight_per_model() {
         let s = Sessions::new(Config::default());
-        s.begin("10.0.0.9", UP, "llama3");
-        s.first_token("10.0.0.9", UP, "llama3", Duration::from_millis(120));
-        s.generated("10.0.0.9", UP, "llama3", 5);
+        s.begin(&k("10.0.0.9"), &ClientInfo::default(), UP, "llama3");
+        s.first_token(&k("10.0.0.9"), UP, "llama3", Duration::from_millis(120));
+        s.generated(&k("10.0.0.9"), UP, "llama3", 5);
 
         let r = s.report();
         let c = &r.clients[0];
@@ -353,7 +466,7 @@ mod tests {
         assert_eq!(c.mean_ttft_ms, Some(120.0));
 
         s.end(
-            "10.0.0.9",
+            &k("10.0.0.9"),
             UP,
             "llama3",
             5,
@@ -378,22 +491,22 @@ mod tests {
     #[test]
     fn an_exact_figure_below_the_count_lowers_it() {
         let s = Sessions::new(Config::default());
-        s.begin("a", UP, "m");
-        s.generated("a", UP, "m", 10);
+        s.begin(&k("a"), &ClientInfo::default(), UP, "m");
+        s.generated(&k("a"), UP, "m", 10);
         let usage = FinalUsage {
             prompt_tokens: None,
             completion_tokens: Some(7),
         };
-        s.end("a", UP, "m", 10, usage, false);
+        s.end(&k("a"), UP, "m", 10, usage, false);
         assert_eq!(s.report().clients[0].completion_tokens, 7);
     }
 
     #[test]
     fn a_count_without_a_reported_figure_is_estimated() {
         let s = Sessions::new(Config::default());
-        s.begin("a", UP, "m");
-        s.generated("a", UP, "m", 3);
-        s.end("a", UP, "m", 3, FinalUsage::default(), false);
+        s.begin(&k("a"), &ClientInfo::default(), UP, "m");
+        s.generated(&k("a"), UP, "m", 3);
+        s.end(&k("a"), UP, "m", 3, FinalUsage::default(), false);
         let c = &s.report().clients[0];
         assert!(c.estimated);
         assert_eq!(c.completion_tokens, 3);
@@ -402,8 +515,8 @@ mod tests {
     #[test]
     fn failures_are_counted_and_release_the_in_flight_slot() {
         let s = Sessions::new(Config::default());
-        s.begin("a", UP, "m");
-        s.end("a", UP, "m", 0, FinalUsage::default(), true);
+        s.begin(&k("a"), &ClientInfo::default(), UP, "m");
+        s.end(&k("a"), UP, "m", 0, FinalUsage::default(), true);
         let c = &s.report().clients[0];
         assert_eq!((c.in_flight, c.errors, c.requests), (0, 1, 1));
         assert!(!c.estimated);
@@ -412,14 +525,14 @@ mod tests {
     #[test]
     fn the_heaviest_session_comes_first() {
         let s = Sessions::new(Config::default());
-        s.begin("light", UP, "m");
-        s.end("light", UP, "m", 0, FinalUsage::default(), false);
-        s.begin("heavy", UP, "m");
-        s.begin("heavy", UP, "m");
-        s.begin("busy-slow", UP, "m");
-        s.begin("fast", UP, "m");
-        s.generated("fast", UP, "m", 100);
-        s.end("fast", UP, "m", 100, FinalUsage::default(), false);
+        s.begin(&k("light"), &ClientInfo::default(), UP, "m");
+        s.end(&k("light"), UP, "m", 0, FinalUsage::default(), false);
+        s.begin(&k("heavy"), &ClientInfo::default(), UP, "m");
+        s.begin(&k("heavy"), &ClientInfo::default(), UP, "m");
+        s.begin(&k("busy-slow"), &ClientInfo::default(), UP, "m");
+        s.begin(&k("fast"), &ClientInfo::default(), UP, "m");
+        s.generated(&k("fast"), UP, "m", 100);
+        s.end(&k("fast"), UP, "m", 100, FinalUsage::default(), false);
 
         let order: Vec<_> = s
             .report()
@@ -436,9 +549,9 @@ mod tests {
             idle_after: Duration::ZERO,
             expire_after: Duration::ZERO,
         });
-        s.begin("busy", UP, "m");
-        s.begin("done", UP, "m");
-        s.end("done", UP, "m", 0, FinalUsage::default(), false);
+        s.begin(&k("busy"), &ClientInfo::default(), UP, "m");
+        s.begin(&k("done"), &ClientInfo::default(), UP, "m");
+        s.end(&k("done"), UP, "m", 0, FinalUsage::default(), false);
         let r = s.report();
         assert_eq!(r.clients.len(), 1);
         assert_eq!(r.clients[0].client_ip, "busy");
@@ -458,11 +571,101 @@ mod tests {
     #[test]
     fn two_models_from_one_client_are_one_session() {
         let s = Sessions::new(Config::default());
-        s.begin("a", UP, "m1");
-        s.begin("a", "http://127.0.0.1:8000", "m2");
+        s.begin(&k("a"), &ClientInfo::default(), UP, "m1");
+        s.begin(
+            &k("a"),
+            &ClientInfo::default(),
+            "http://127.0.0.1:8000",
+            "m2",
+        );
         let r = s.report();
         assert_eq!(r.clients.len(), 1);
         assert_eq!(r.clients[0].models.len(), 2);
         assert_eq!(r.clients[0].in_flight, 2);
+    }
+
+    fn agent(ip: &str, id: &str) -> ClientKey {
+        ClientKey {
+            ip: ip.into(),
+            agent_id: Some(id.into()),
+        }
+    }
+
+    #[test]
+    fn agents_on_one_address_are_separate_sessions_with_their_labels() {
+        let s = Sessions::new(Config::default());
+        let host = ClientInfo {
+            parent_agent_id: None,
+            hostname: Some("build-01".into()),
+            os: Some("Ubuntu 24.04".into()),
+            client: None,
+        };
+        s.begin(&agent("10.0.0.5", "planner"), &host, UP, "m");
+        let sub = ClientInfo {
+            parent_agent_id: Some("planner".into()),
+            ..ClientInfo::default()
+        };
+        s.begin(&agent("10.0.0.5", "coder"), &sub, UP, "m");
+        s.begin(&agent("10.0.0.5", "coder"), &sub, UP, "m");
+        s.begin(&k("10.0.0.5"), &ClientInfo::default(), UP, "m");
+
+        let r = s.report();
+        assert_eq!(r.clients.len(), 3);
+        let coder = &r.clients[0];
+        assert_eq!(coder.agent_id.as_deref(), Some("coder"));
+        assert_eq!(coder.parent_agent_id.as_deref(), Some("planner"));
+        assert_eq!(coder.in_flight, 2);
+        assert_eq!(coder.hostname, None, "never guessed from a sibling");
+        let planner = r
+            .clients
+            .iter()
+            .find(|c| c.agent_id.as_deref() == Some("planner"))
+            .unwrap();
+        assert_eq!(planner.parent_agent_id, None);
+        assert_eq!(planner.hostname.as_deref(), Some("build-01"));
+        assert_eq!(planner.os.as_deref(), Some("Ubuntu 24.04"));
+        let plain = r.clients.iter().find(|c| c.agent_id.is_none()).unwrap();
+        assert_eq!(plain.client_ip, "10.0.0.5");
+    }
+
+    #[test]
+    fn a_label_sent_once_is_kept_when_later_requests_omit_it() {
+        let s = Sessions::new(Config::default());
+        let a = agent("10.0.0.5", "a");
+        let named = ClientInfo {
+            hostname: Some("ws-02".into()),
+            ..ClientInfo::default()
+        };
+        s.begin(&a, &named, UP, "m");
+        s.begin(&a, &ClientInfo::default(), UP, "m");
+        assert_eq!(s.report().clients[0].hostname.as_deref(), Some("ws-02"));
+    }
+
+    #[test]
+    fn agents_beyond_the_cap_fold_into_the_address() {
+        let s = Sessions::new(Config::default());
+        let sub = ClientInfo {
+            parent_agent_id: Some("p".into()),
+            ..ClientInfo::default()
+        };
+        for i in 0..MAX_AGENTS_PER_IP {
+            let key = s.begin(&agent("10.0.0.5", &format!("a{i}")), &sub, UP, "m");
+            assert_eq!(key.agent_id, Some(format!("a{i}")));
+        }
+        let key = s.begin(&agent("10.0.0.5", "one-too-many"), &sub, UP, "m");
+        assert_eq!(key, k("10.0.0.5"));
+        // Another address has a cap of its own.
+        let other = s.begin(&agent("10.0.0.6", "x"), &sub, UP, "m");
+        assert_eq!(other.agent_id.as_deref(), Some("x"));
+
+        let r = s.report();
+        assert_eq!(r.clients.len(), MAX_AGENTS_PER_IP + 2);
+        let folded = r
+            .clients
+            .iter()
+            .find(|c| c.client_ip == "10.0.0.5" && c.agent_id.is_none())
+            .unwrap();
+        assert_eq!(folded.parent_agent_id, None);
+        assert_eq!(folded.requests, 1);
     }
 }

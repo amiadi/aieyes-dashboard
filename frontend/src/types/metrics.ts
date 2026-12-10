@@ -34,9 +34,22 @@ export interface SessionModelReport {
   mean_ttft_ms: number | null
 }
 
-/** One client — a source IP — of the session proxy. */
+/** One client of the session proxy: a source IP, or one agent on it when the
+ *  client names itself with the `X-AIEyes-*` headers. */
 export interface SessionReport {
   client_ip: string
+  /** `X-AIEyes-Agent-Id` as sent; null (or absent, from an older backend)
+   *  for a plain client known only by its address. */
+  agent_id?: string | null
+  /** `X-AIEyes-Parent-Agent-Id`: the agent that started this one. */
+  parent_agent_id?: string | null
+  /** `X-AIEyes-Hostname` as the client reported it; never guessed. */
+  hostname?: string | null
+  /** `X-AIEyes-OS` as the client reported it; never guessed. */
+  os?: string | null
+  /** The client program, from its User-Agent or its own headers (e.g.
+   *  "VS Code (Copilot Chat 0.44.0)", "opencode 2.5.1"); null when unknown. */
+  client?: string | null
   /** A request in flight, or one within `idle_after_s`. */
   active: boolean
   in_flight: number

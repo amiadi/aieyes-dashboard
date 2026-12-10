@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rankSessions, sessionModels } from '../lib/sessions'
+import { rankSessions, sessionKey, sessionModels } from '../lib/sessions'
 import type { SessionModelReport, SessionReport, SessionsReport } from '../types/metrics'
 
 function model(name: string, over: Partial<SessionModelReport> = {}): SessionModelReport {
@@ -97,5 +97,27 @@ describe('sessionModels', () => {
   it('lists every model any session used, once, by name', () => {
     expect(sessionModels(REPORT)).toEqual(['llama3', 'qwen3'])
     expect(sessionModels(null)).toEqual([])
+  })
+})
+
+describe('sessionKey', () => {
+  it('tells two agents on one address apart, and keeps a plain client’s key its address', () => {
+    const plain = client('10.0.0.1', [model('llama3')])
+    const a = { ...plain, agent_id: 'planner' }
+    const b = { ...plain, agent_id: 'coder' }
+    expect(sessionKey(plain)).toBe('10.0.0.1')
+    expect(new Set([sessionKey(plain), sessionKey(a), sessionKey(b)]).size).toBe(3)
+  })
+
+  it('orders sessions of one address by agent id when their load ties', () => {
+    const plain = client('10.0.0.1', [model('llama3')])
+    const ranked = rankSessions({
+      ...REPORT,
+      clients: [
+        { ...plain, agent_id: 'b' },
+        { ...plain, agent_id: 'a' },
+      ],
+    })
+    expect(ranked.map((c) => c.agent_id)).toEqual(['a', 'b'])
   })
 })

@@ -258,7 +258,7 @@ mod tests {
             l.local_addr().unwrap()
         };
         let sessions = Arc::new(sessions::Sessions::new(sessions::Config::default()));
-        let proxy = Proxy::new(sessions.clone(), false);
+        let proxy = Proxy::new(sessions.clone(), false, false);
         tokio::spawn(proxy.serve(ProxySpec {
             listen: proxy_addr,
             upstream: format!("http://{engine_addr}"),
@@ -314,7 +314,7 @@ mod tests {
             l.local_addr().unwrap()
         };
         let sessions = Arc::new(sessions::Sessions::new(sessions::Config::default()));
-        tokio::spawn(Proxy::new(sessions, false).serve(ProxySpec {
+        tokio::spawn(Proxy::new(sessions, false, false).serve(ProxySpec {
             listen: proxy_addr,
             upstream: format!("http://{engine_addr}"),
         }));

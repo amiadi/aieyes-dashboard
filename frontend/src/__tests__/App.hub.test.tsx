@@ -157,6 +157,65 @@ describe('a hub', () => {
   })
 })
 
+describe('the Agents page', () => {
+  it('shows each client machine with its agents and their sub-agents', async () => {
+    const withAgents = host('z8', {
+      name: 'Z8',
+      pinned: true,
+      snapshot: snapshot({
+        timestamp_ms: 5000,
+        engines: [engine('Ollama', 'http://127.0.0.1:11434', ['llama3:8b'])],
+        sessions: sessions([
+          {
+            ...client('10.0.0.31', [sessionModel('llama3:8b', { in_flight: 1 })]),
+            agent_id: 'planner',
+            hostname: 'build-01',
+            os: 'Ubuntu 24.04',
+            client: 'opencode 2.5.1',
+          },
+          {
+            ...client('10.0.0.31', [sessionModel('llama3:8b', { in_flight: 2 })]),
+            agent_id: 'coder',
+            parent_agent_id: 'planner',
+          },
+          client('10.0.0.32', [sessionModel('llama3:8b')]),
+        ]),
+      }),
+    })
+    window.history.replaceState(null, '', '/pages/agents?host=z8')
+    serveHub()
+    render(<App />)
+    await waitFor(() =>
+      expect(MockWebSocket.instances.some((s) => s.url.endsWith('/ws/hub'))).toBe(true),
+    )
+    act(() => hubSocket().connect())
+    sendHub({ hosts: [withAgents] })
+
+    const panel = await screen.findByRole('region', { name: 'Client Agents' })
+    const machine = await within(panel).findByRole('region', { name: 'Client 10.0.0.31' })
+    expect(within(machine).getByText('build-01')).toBeInTheDocument()
+    expect(within(machine).getByText('Ubuntu 24.04')).toBeInTheDocument()
+    expect(within(machine).getByText('1 agent')).toBeInTheDocument()
+    expect(within(machine).getByText('1 sub-agent')).toBeInTheDocument()
+    // The client program, on the machine and on the agent that used it.
+    expect(within(machine).getAllByText('opencode 2.5.1')).toHaveLength(2)
+    const rows = within(machine).getAllByRole('row').slice(1)
+    expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual([
+      'planneropencode 2.5.1',
+      'coder',
+    ])
+    expect(within(rows[0]).getByText('Yes · 1')).toBeInTheDocument()
+
+    // No headers: the address alone, hostname and OS unknown, not guessed.
+    const plain = within(panel).getByRole('region', { name: 'Client 10.0.0.32' })
+    expect(within(plain).getAllByText('unknown')).toHaveLength(2)
+    expect(within(plain).getByText('Unnamed (no agent header)')).toBeInTheDocument()
+
+    await userEvent.click(within(machine).getByRole('button', { name: 'Collapse planner' }))
+    expect(within(machine).queryByText('coder')).toBeNull()
+  })
+})
+
 describe('an instance that is not a hub', () => {
   it('shows its own dashboard with no host bar, and says the sessions need a proxy', async () => {
     const fetchMock = vi.fn((url: string) =>

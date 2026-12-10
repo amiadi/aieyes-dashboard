@@ -19,8 +19,8 @@ function readingOrder(panels: readonly DashboardPanel[]): DashboardPanel[] {
 }
 
 describe('the starting layouts', () => {
-  it('offer Legacy, and only Legacy so far', () => {
-    expect(STARTING_LAYOUTS.map((layout) => layout.name)).toEqual(['Legacy'])
+  it('offer Legacy and Agents', () => {
+    expect(STARTING_LAYOUTS.map((layout) => layout.name)).toEqual(['Legacy', 'Agents'])
   })
 
   for (const layout of STARTING_LAYOUTS) {

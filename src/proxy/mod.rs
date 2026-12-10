@@ -11,6 +11,7 @@
 //! Each `--proxy LISTEN=UPSTREAM` is one listener. The proxy sets no timeout
 //! on a request or a response: a long generation is never cut off.
 
+pub mod clients;
 pub mod parse;
 pub mod sessions;
 
@@ -20,7 +21,7 @@ use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::{Stream, StreamExt};
 use parse::{Observer, Route};
-use sessions::{FinalUsage, ProxyRoute, Sessions};
+use sessions::{ClientInfo, ClientKey, FinalUsage, ProxyRoute, Sessions};
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -66,12 +67,15 @@ pub struct Proxy {
     client: reqwest::Client,
     sessions: Arc<Sessions>,
     trust_forwarded: bool,
+    log_headers: bool,
 }
 
 impl Proxy {
     /// `trust_forwarded`: take the client address from `X-Forwarded-For`
     /// when present, for a proxy that itself sits behind a load balancer.
-    pub fn new(sessions: Arc<Sessions>, trust_forwarded: bool) -> Arc<Self> {
+    /// `log_headers`: log every request's headers, secrets redacted, so an
+    /// operator can see what a client actually sends.
+    pub fn new(sessions: Arc<Sessions>, trust_forwarded: bool, log_headers: bool) -> Arc<Self> {
         let client = reqwest::Client::builder()
             // The engine is on this host or this network; an HTTP(S)_PROXY
             // meant for the internet must not catch it.
@@ -86,6 +90,7 @@ impl Proxy {
             client,
             sessions,
             trust_forwarded,
+            log_headers,
         })
     }
 
@@ -169,6 +174,103 @@ fn client_ip(headers: &HeaderMap, peer: SocketAddr, trust_forwarded: bool) -> St
     peer.ip().to_canonical().to_string()
 }
 
+/// The header a client agent names itself with. See
+/// `docs/guides/agent-hierarchy.md`.
+pub const AGENT_ID_HEADER: &str = "x-aieyes-agent-id";
+/// The header a sub-agent names the agent that started it with.
+pub const PARENT_AGENT_ID_HEADER: &str = "x-aieyes-parent-agent-id";
+/// The client machine's name, as the client reports it.
+pub const HOSTNAME_HEADER: &str = "x-aieyes-hostname";
+/// The client machine's operating system, as the client reports it.
+pub const OS_HEADER: &str = "x-aieyes-os";
+
+/// Longest label the proxy keeps from an identity header, in characters.
+pub const MAX_LABEL_CHARS: usize = 128;
+
+/// One identity header as a label: trimmed, control characters dropped,
+/// at most [`MAX_LABEL_CHARS`]. UTF-8 is accepted, so a name in any
+/// script survives. Absent, empty or not UTF-8 is `None`.
+pub(crate) fn label(headers: &HeaderMap, name: &str) -> Option<String> {
+    let value = std::str::from_utf8(headers.get(name)?.as_bytes()).ok()?;
+    let text: String = value
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_LABEL_CHARS)
+        .collect();
+    let text = text.trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+/// Who sent a request: its address, plus whatever the client said about
+/// itself. The `X-AIEyes-*` headers come first; without them, the headers a
+/// known client sends of its own accord ([`clients`]) name the agent. Nothing
+/// is inferred: a client that sends neither is its address alone, as it
+/// always was.
+fn client_identity(
+    headers: &HeaderMap,
+    peer: SocketAddr,
+    trust_forwarded: bool,
+) -> (ClientKey, ClientInfo) {
+    let explicit = label(headers, AGENT_ID_HEADER);
+    let (mut agent_id, mut parent_agent_id) = match explicit {
+        Some(id) => {
+            let parent = label(headers, PARENT_AGENT_ID_HEADER);
+            (Some(id), parent)
+        }
+        None => clients::native_agent(headers),
+    };
+    // VS Code marks a sub-agent's request but names neither it nor its
+    // parent: its sub-agents are one row under the agent that started them.
+    if parent_agent_id.is_none() && clients::is_vscode_subagent(headers) {
+        let base = agent_id.unwrap_or_else(|| clients::VSCODE_AGENT.to_string());
+        agent_id = Some(format!("{base}{}", clients::SUBAGENT_SUFFIX));
+        parent_agent_id = Some(base);
+    }
+    let parent_agent_id = parent_agent_id.filter(|p| Some(p) != agent_id.as_ref());
+    let parent_agent_id = agent_id.as_ref().and(parent_agent_id);
+    (
+        ClientKey {
+            ip: client_ip(headers, peer, trust_forwarded),
+            agent_id,
+        },
+        ClientInfo {
+            parent_agent_id,
+            hostname: label(headers, HOSTNAME_HEADER),
+            os: label(headers, OS_HEADER),
+            client: clients::client_name(headers),
+        },
+    )
+}
+
+/// Whether a header carries a credential, so its value must never be logged.
+fn is_secret(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    matches!(
+        name.as_str(),
+        "authorization" | "proxy-authorization" | "cookie" | "set-cookie"
+    ) || ["key", "token", "secret", "password", "auth"]
+        .iter()
+        .any(|word| name.contains(word))
+}
+
+/// A request's headers as one log line: `name: value` pairs in the order
+/// received, credentials shown as `<redacted>`.
+fn describe_headers(headers: &HeaderMap) -> String {
+    headers
+        .iter()
+        .map(|(name, value)| {
+            let shown = if is_secret(name.as_str()) {
+                "<redacted>".to_string()
+            } else {
+                String::from_utf8_lossy(value.as_bytes()).into_owned()
+            };
+            format!("{name}: {shown}")
+        })
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
 async fn forward(
     State(listener): State<Arc<Listener>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -184,6 +286,15 @@ async fn forward(
         .to_string();
     let url = format!("{}{}", listener.upstream, path_and_query);
     let route = Route::of(&parts.method, parts.uri.path());
+    if proxy.log_headers {
+        tracing::info!(
+            "session proxy request from {} {} {}: {}",
+            client_ip(&parts.headers, peer, proxy.trust_forwarded),
+            parts.method,
+            parts.uri.path(),
+            describe_headers(&parts.headers)
+        );
+    }
     let headers = forwardable(&parts.headers);
 
     let mut upstream = proxy
@@ -207,8 +318,10 @@ async fn forward(
             };
             let model = parse::model_of(&bytes);
             upstream = upstream.body(bytes);
-            let client = client_ip(&parts.headers, peer, proxy.trust_forwarded);
-            proxy.sessions.begin(&client, &listener.upstream, &model);
+            let (client, info) = client_identity(&parts.headers, peer, proxy.trust_forwarded);
+            let client = proxy
+                .sessions
+                .begin(&client, &info, &listener.upstream, &model);
             Some(Tracked {
                 sessions: proxy.sessions.clone(),
                 client,
@@ -267,7 +380,7 @@ async fn forward(
 /// the response ends or — client gone, error — when it is dropped.
 struct Tracked {
     sessions: Arc<Sessions>,
-    client: String,
+    client: ClientKey,
     upstream: String,
     model: String,
     started: Instant,
@@ -402,6 +515,102 @@ mod tests {
         assert_eq!(client_ip(&h, peer, true), "10.0.0.9");
     }
 
+    #[test]
+    fn identity_headers_name_the_agent_and_never_invent_a_label() {
+        let peer: SocketAddr = "10.0.0.9:5555".parse().unwrap();
+        let (key, info) = client_identity(&HeaderMap::new(), peer, false);
+        assert_eq!(key, ClientKey::ip("10.0.0.9"));
+        assert_eq!(info, ClientInfo::default());
+
+        // A known client's own headers name the agent when ours are absent…
+        let mut h = HeaderMap::new();
+        h.insert("x-opencode-session-id", "ses_child".parse().unwrap());
+        h.insert("x-opencode-parent-session-id", "ses_root".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("ses_child"));
+        assert_eq!(info.parent_agent_id.as_deref(), Some("ses_root"));
+        // …and ours win when both are sent.
+        h.insert(AGENT_ID_HEADER, "reviewer".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("reviewer"));
+        assert_eq!(info.parent_agent_id, None);
+
+        // A VS Code sub-agent goes under its agent, named or not.
+        let mut h = HeaderMap::new();
+        h.insert("user-agent", "GitHubCopilotChat/0.44.0".parse().unwrap());
+        h.insert(
+            "x-interaction-type",
+            "conversation-subagent".parse().unwrap(),
+        );
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("VS Code · subagent"));
+        assert_eq!(info.parent_agent_id.as_deref(), Some("VS Code"));
+        assert_eq!(
+            info.client.as_deref(),
+            Some("VS Code (Copilot Chat 0.44.0)")
+        );
+        h.insert(AGENT_ID_HEADER, "ami-laptop".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("ami-laptop · subagent"));
+        assert_eq!(info.parent_agent_id.as_deref(), Some("ami-laptop"));
+
+        let mut h = HeaderMap::new();
+        h.insert(AGENT_ID_HEADER, "  coder-1 ".parse().unwrap());
+        h.insert(PARENT_AGENT_ID_HEADER, "planner".parse().unwrap());
+        h.insert(HOSTNAME_HEADER, "build-01".parse().unwrap());
+        h.insert(OS_HEADER, "Ubuntu 24.04".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("coder-1"));
+        assert_eq!(info.parent_agent_id.as_deref(), Some("planner"));
+        assert_eq!(info.hostname.as_deref(), Some("build-01"));
+        assert_eq!(info.os.as_deref(), Some("Ubuntu 24.04"));
+
+        // A parent without an id of its own, or naming itself, is ignored.
+        h.insert(PARENT_AGENT_ID_HEADER, "coder-1".parse().unwrap());
+        assert_eq!(client_identity(&h, peer, false).1.parent_agent_id, None);
+        h.remove(AGENT_ID_HEADER);
+        h.insert(PARENT_AGENT_ID_HEADER, "planner".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!((key.agent_id, info.parent_agent_id), (None, None));
+        assert_eq!(info.hostname.as_deref(), Some("build-01"));
+    }
+
+    #[test]
+    fn logged_headers_never_show_a_credential() {
+        let mut h = HeaderMap::new();
+        h.insert("authorization", "Bearer sk-secret".parse().unwrap());
+        h.insert("x-api-key", "k1".parse().unwrap());
+        h.insert("cookie", "s=1".parse().unwrap());
+        h.insert(AGENT_ID_HEADER, "planner".parse().unwrap());
+        h.insert("user-agent", "OpenAI/Python 1.0".parse().unwrap());
+        let line = describe_headers(&h);
+        assert!(line.contains("x-aieyes-agent-id: planner"), "{line}");
+        assert!(line.contains("user-agent: OpenAI/Python 1.0"), "{line}");
+        assert!(line.contains("authorization: <redacted>"), "{line}");
+        for secret in ["sk-secret", "k1", "s=1"] {
+            assert!(!line.contains(secret), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_label_is_trimmed_bounded_and_blank_is_absent() {
+        let mut h = HeaderMap::new();
+        h.insert(AGENT_ID_HEADER, "   ".parse().unwrap());
+        assert_eq!(label(&h, AGENT_ID_HEADER), None);
+        h.insert(AGENT_ID_HEADER, "x".repeat(500).parse().unwrap());
+        assert_eq!(label(&h, AGENT_ID_HEADER).unwrap().len(), MAX_LABEL_CHARS);
+        h.insert(
+            AGENT_ID_HEADER,
+            axum::http::HeaderValue::from_bytes("סוכן-1".as_bytes()).unwrap(),
+        );
+        assert_eq!(label(&h, AGENT_ID_HEADER).as_deref(), Some("סוכן-1"));
+        h.insert(
+            AGENT_ID_HEADER,
+            axum::http::HeaderValue::from_bytes(b"bad\xff").unwrap(),
+        );
+        assert_eq!(label(&h, AGENT_ID_HEADER), None, "not UTF-8");
+    }
+
     /// A stand-in engine: Ollama's streaming chat, OpenAI's streaming chat
     /// without usage, an echo route, and a route that fails.
     async fn fake_engine() -> String {
@@ -458,7 +667,7 @@ mod tests {
 
     async fn proxy_to(upstream: &str) -> (String, Arc<Sessions>) {
         let sessions = Arc::new(Sessions::new(sessions::Config::default()));
-        let proxy = Proxy::new(sessions.clone(), false);
+        let proxy = Proxy::new(sessions.clone(), false, true);
         let app = router(proxy, upstream.to_string());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -502,6 +711,37 @@ mod tests {
         assert!(c.mean_ttft_ms.is_some());
         assert_eq!(c.models[0].model, "llama3:8b");
         assert_eq!(c.models[0].upstream, engine);
+    }
+
+    #[tokio::test]
+    async fn an_agent_and_its_sub_agent_are_told_apart_on_one_address() {
+        let engine = fake_engine().await;
+        let (proxy, sessions) = proxy_to(&engine).await;
+        for (id, parent) in [("planner", None), ("coder", Some("planner"))] {
+            let mut request = http()
+                .post(format!("{proxy}/api/chat"))
+                .header("X-AIEyes-Agent-Id", id)
+                .header("X-AIEyes-Hostname", "build-01")
+                .body(r#"{"model":"llama3:8b","messages":[]}"#);
+            if let Some(parent) = parent {
+                request = request.header("X-AIEyes-Parent-Agent-Id", parent);
+            }
+            request.send().await.unwrap().text().await.unwrap();
+        }
+        let report = sessions.report();
+        assert_eq!(report.clients.len(), 2);
+        for c in &report.clients {
+            assert_eq!(c.client_ip, "127.0.0.1");
+            assert_eq!(c.hostname.as_deref(), Some("build-01"));
+            assert_eq!(c.os, None);
+            assert_eq!((c.requests, c.completion_tokens), (1, 2));
+        }
+        let coder = report
+            .clients
+            .iter()
+            .find(|c| c.agent_id.as_deref() == Some("coder"))
+            .unwrap();
+        assert_eq!(coder.parent_agent_id.as_deref(), Some("planner"));
     }
 
     #[tokio::test]

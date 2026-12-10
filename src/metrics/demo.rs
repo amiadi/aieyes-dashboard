@@ -110,6 +110,47 @@ fn network(elapsed_ms: u64) -> NetworkMetrics {
 /// Simulated session proxy clients: a handful of addresses spread over the
 /// demo engines' models, their load moving on slow waves so the ranking
 /// reorders now and then. A function of `elapsed_ms` alone, like the rest.
+///
+/// The first machine runs an agent with two sub-agents, the second one agent
+/// alone, both naming themselves with the `X-AIEyes-*` headers; the last two
+/// addresses send no header, as a plain client such as an IDE does.
+/// (address, agent id, parent agent id, (hostname, OS)).
+type DemoClient = (
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<(&'static str, &'static str)>,
+);
+
+const DEMO_CLIENTS: [DemoClient; 6] = [
+    (
+        "10.20.0.11",
+        Some("orchestrator"),
+        None,
+        Some(("build-01", "Ubuntu 24.04")),
+    ),
+    (
+        "10.20.0.11",
+        Some("researcher"),
+        Some("orchestrator"),
+        Some(("build-01", "Ubuntu 24.04")),
+    ),
+    (
+        "10.20.0.11",
+        Some("coder"),
+        Some("orchestrator"),
+        Some(("build-01", "Ubuntu 24.04")),
+    ),
+    (
+        "10.20.0.12",
+        Some("reviewer"),
+        None,
+        Some(("ws-02", "Windows 11")),
+    ),
+    ("10.20.0.13", None, None, None),
+    ("10.20.0.14", None, None, None),
+];
+
 fn sessions(
     elapsed_ms: u64,
     timestamp_ms: u64,
@@ -140,8 +181,21 @@ fn sessions(
             let completion_tokens = requests * 210;
             let prompt_tokens = requests * 640;
             let mean_ttft_ms = Some(90.0 + 40.0 * f64::from(i) + 60.0 * level);
+            let (ip, agent, parent, machine) = DEMO_CLIENTS[i as usize];
             SessionReport {
-                client_ip: format!("10.20.0.{}", 11 + i),
+                client_ip: ip.into(),
+                agent_id: agent.map(str::to_string),
+                parent_agent_id: parent.map(str::to_string),
+                hostname: machine.map(|(h, _)| h.to_string()),
+                os: machine.map(|(_, o)| o.to_string()),
+                client: Some(
+                    if agent.is_some() {
+                        "omp 19.4.11"
+                    } else {
+                        "curl/8.5.0"
+                    }
+                    .into(),
+                ),
                 active: in_flight > 0 || i < 4,
                 in_flight,
                 requests,
@@ -372,6 +426,13 @@ mod tests {
             .clients
             .iter()
             .all(|c| c.models[0].model == "Qwen/Qwen3-32B"));
+        let subs = report
+            .clients
+            .iter()
+            .filter(|c| c.parent_agent_id.as_deref() == Some("orchestrator"))
+            .count();
+        assert_eq!(subs, 2, "the demo shows an agent with sub-agents");
+        assert!(report.clients.iter().any(|c| c.agent_id.is_none()));
         let heaviest: Vec<u32> = report.clients.iter().map(|c| c.in_flight).collect();
         assert!(heaviest.windows(2).all(|w| w[0] >= w[1]), "{heaviest:?}");
         assert!(snapshot(0, 1, Vec::new())

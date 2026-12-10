@@ -27,11 +27,12 @@
  * first band is three placeholders, and the hardware an operator can still use
  * starts one band down.
  *
- * **Two pages** in this build. Upstream ships one, reasoning that a second
+ * **Three pages** in this build. Upstream ships one, reasoning that a second
  * page could only rearrange the same panels. This build adds the session proxy
  * (ADR-0007), whose question — who is loading the engines — the overview does
  * not ask, so it gets a page of its own: the client sessions ranked by load,
- * beside the engine figures they explain. Every page tiles the grid exactly,
+ * beside the engine figures they explain. A third, Agents, shows the same
+ * clients as machines, agents and sub-agents. Every page tiles the grid exactly,
  * so the desktop layout fills the viewport without scrolling.
  *
  * **No log panel**, on any page. The log viewer is off by default in every
@@ -41,6 +42,7 @@
  */
 
 import { FOLLOW } from './bindings'
+import { AGENTS_LAYOUT } from './startingLayouts'
 import type { PanelGeometry } from './grid'
 import type { PanelType } from './panels'
 import {
@@ -107,6 +109,9 @@ export function defaultDashboardDocument(): DashboardDocument {
           panel('latency', 'engine-latency', { x: 8, y: 5, w: 4, h: 3 }),
         ],
       },
+      // The same clients as a hierarchy — machine, agent, sub-agent — for
+      // clients that name themselves with the X-AIEyes-* headers.
+      { id: 'agents', name: 'Agents', panels: AGENTS_LAYOUT.panels() },
     ],
   }
 }

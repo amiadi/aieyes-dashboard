@@ -32,6 +32,7 @@ describe('the panel type vocabulary', () => {
       'network-io',
       'engines-overview',
       'client-sessions',
+      'client-agents',
       'engine-status',
       'engine-prefill-throughput',
       'engine-decode-throughput',

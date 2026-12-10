@@ -25,8 +25,14 @@ export function rankSessions(
     (a, b) =>
       b[sort] - a[sort] ||
       b.tokens_per_s - a.tokens_per_s ||
-      a.client_ip.localeCompare(b.client_ip),
+      a.client_ip.localeCompare(b.client_ip) ||
+      (a.agent_id ?? '').localeCompare(b.agent_id ?? ''),
   )
+}
+
+/** A stable key for one session: its address, and its agent when it named one. */
+export function sessionKey(session: SessionReport): string {
+  return session.agent_id ? `${session.client_ip}\u0000${session.agent_id}` : session.client_ip
 }
 
 function narrow(client: SessionReport, model: string): SessionReport | null {

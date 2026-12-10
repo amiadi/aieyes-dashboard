@@ -232,7 +232,7 @@ struct RunArgs {
 
     /// Run the session proxy: listen on LISTEN and forward everything to the
     /// engine at UPSTREAM unchanged, accounting each inference request to the
-    /// client's source IP. Repeat, or separate with commas, for several
+    /// client's source IP and the agent its X-AIEyes-* headers name. Repeat, or separate with commas, for several
     /// engines. Example: 0.0.0.0:11435=http://127.0.0.1:11434
     #[arg(
         long,
@@ -254,6 +254,20 @@ struct RunArgs {
         default_missing_value = "true"
     )]
     proxy_trust_forwarded: bool,
+
+    /// Log the headers of every request through the session proxy, with
+    /// credentials (Authorization, cookies, anything named like a key or a
+    /// token) redacted. For checking which X-AIEyes-* headers a client
+    /// actually sends; off by default, as it logs a line per request.
+    #[arg(
+        long,
+        env = "AIEYES_DASHBOARD_PROXY_LOG_HEADERS",
+        value_parser = clap::builder::BoolishValueParser::new(),
+        num_args = 0..=1,
+        default_value_t = false,
+        default_missing_value = "true"
+    )]
+    proxy_log_headers: bool,
 
     /// Make no request to the internet: no Hugging Face model metadata and no
     /// provider avatars. For hosts in a network without internet access,
@@ -519,7 +533,11 @@ fn start_proxies(args: &RunArgs) -> Result<Proxies, Box<dyn std::error::Error>> 
         idle_after: std::time::Duration::from_secs(args.session_idle_secs),
         expire_after: std::time::Duration::from_secs(args.session_expire_secs),
     }));
-    let proxy = proxy::Proxy::new(sessions.clone(), args.proxy_trust_forwarded);
+    let proxy = proxy::Proxy::new(
+        sessions.clone(),
+        args.proxy_trust_forwarded,
+        args.proxy_log_headers,
+    );
     let tasks = specs
         .into_iter()
         .map(|spec| {
