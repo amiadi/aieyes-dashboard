@@ -703,7 +703,12 @@ mod tests {
         let sessions = Arc::new(crate::proxy::sessions::Sessions::new(
             crate::proxy::sessions::Config::default(),
         ));
-        sessions.begin("10.0.0.9", "http://127.0.0.1:11434", "m");
+        sessions.begin(
+            &crate::proxy::sessions::ClientKey::ip("10.0.0.9"),
+            &crate::proxy::sessions::ClientInfo::default(),
+            "http://127.0.0.1:11434",
+            "m",
+        );
         let (tx, _rx) = broadcast::channel::<String>(16);
         let state = AppState {
             metrics_tx: tx,

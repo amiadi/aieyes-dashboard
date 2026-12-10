@@ -80,6 +80,7 @@ services:
       # (above) lets it listen on the host and reach published engine ports.
       - AIEYES_DASHBOARD_PROXY
       - AIEYES_DASHBOARD_PROXY_TRUST_FORWARDED=${AIEYES_DASHBOARD_PROXY_TRUST_FORWARDED:-0}
+      - AIEYES_DASHBOARD_PROXY_LOG_HEADERS=${AIEYES_DASHBOARD_PROXY_LOG_HEADERS:-0}
       # Hub mode: watch other hosts' agents.
       - AIEYES_DASHBOARD_HUB=${AIEYES_DASHBOARD_HUB:-0}
       - AIEYES_DASHBOARD_HUB_HOSTS
