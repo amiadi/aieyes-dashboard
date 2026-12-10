@@ -15,6 +15,7 @@
 import type { ComponentType, ReactElement } from 'react'
 import { isKnownPanelType, type PanelType } from '@/lib/dashboard/panels'
 import type { DashboardPanel } from '@/lib/dashboard/schema'
+import { ClientAgentsPanel } from './panels/ClientAgentsPanel'
 import { ClientSessionsPanel } from './panels/ClientSessionsPanel'
 import { CpuCoresPanel } from './panels/CpuCoresPanel'
 import { CpuUtilizationPanel } from './panels/CpuUtilizationPanel'
@@ -73,6 +74,7 @@ const PANEL_CONTENT: Partial<Record<PanelType, ComponentType<PanelContentProps>>
   'engine-status': EngineStatusPanel,
   'engines-overview': EnginesOverviewPanel,
   'client-sessions': ClientSessionsPanel,
+  'client-agents': ClientAgentsPanel,
   'inference-timeline': InferenceTimelinePanel,
   logs: LogsPanel,
 }

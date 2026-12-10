@@ -89,8 +89,24 @@ export const LEGACY_LAYOUT: StartingLayout = {
   ],
 }
 
+/**
+ * Who is loading the host, as a hierarchy: each client machine, its agents and
+ * their sub-agents, across the full width, with the engine figures they explain
+ * beneath. The preset's Agents page, offered here too so an operator whose
+ * dashboard was saved before that page existed can add it.
+ */
+export const AGENTS_LAYOUT: StartingLayout = {
+  name: 'Agents',
+  panels: () => [
+    panel('agents', 'client-agents', { x: 0, y: 0, w: 12, h: 5 }),
+    panel('requests', 'engine-requests', { x: 0, y: 5, w: 4, h: 3 }),
+    panel('decode', 'engine-decode-throughput', { x: 4, y: 5, w: 4, h: 3 }),
+    panel('latency', 'engine-latency', { x: 8, y: 5, w: 4, h: 3 }),
+  ],
+}
+
 /** Every starting layout, in the order New page offers them. */
-export const STARTING_LAYOUTS: readonly StartingLayout[] = [LEGACY_LAYOUT]
+export const STARTING_LAYOUTS: readonly StartingLayout[] = [LEGACY_LAYOUT, AGENTS_LAYOUT]
 
 /**
  * One panel of a starting layout. No title, as in the preset: the panel type's

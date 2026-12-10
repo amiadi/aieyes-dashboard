@@ -100,6 +100,15 @@ export const PANEL_TYPES = {
     size: { w: 6, h: 4 },
     windowed: false,
   },
+  // The same clients as a hierarchy: machine → agent → sub-agent, from the
+  // X-AIEyes-* headers clients send through the proxy. Tall by nature: a
+  // machine is a card with a row per agent.
+  'client-agents': {
+    binds: 'none',
+    title: 'Client Agents',
+    size: { w: 12, h: 5 },
+    windowed: false,
+  },
   'engine-status': { binds: 'engine', title: 'Engine' },
   'engine-prefill-throughput': {
     binds: 'engine',

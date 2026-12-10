@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLatestSnapshot } from '@/hooks/useMetricsStore'
 import { useModelFocus } from '@/hooks/useModelFocus'
 import { formatCompactTokens, formatTtft } from '@/lib/format'
-import { rankSessions, type SessionSort } from '@/lib/sessions'
+import { rankSessions, sessionKey, type SessionSort } from '@/lib/sessions'
 import { PanelNotice } from './PanelNotice'
 
 const SORTS: { value: SessionSort; label: string }[] = [
@@ -91,10 +91,17 @@ export function ClientSessionsPanel() {
             <tbody>
               {rows.map((row) => (
                 <tr
-                  key={row.client_ip}
+                  key={sessionKey(row)}
                   className={`border-t border-white/[0.04] ${row.active ? 'text-zinc-200' : 'text-zinc-500'}`}
                 >
-                  <td className="py-1 font-mono">{row.client_ip}</td>
+                  <td className="py-1">
+                    <span className="font-mono">{row.client_ip}</span>
+                    {row.agent_id && (
+                      <span className="ml-1.5 text-zinc-400" title="Agent (X-AIEyes-Agent-Id)">
+                        · {row.agent_id}
+                      </span>
+                    )}
+                  </td>
                   <td className="text-right">{row.in_flight}</td>
                   <td className="text-right">{row.tokens_per_s.toFixed(1)}</td>
                   <td className="text-right">

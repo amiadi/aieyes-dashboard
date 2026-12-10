@@ -430,13 +430,13 @@ describe('resetting everything', () => {
 
     await waitFor(() => expect(window.location.pathname).toBe('/pages/overview'))
     expect(configurationResets(fetchMock)).toBe(1)
-    expect(tabNames()).toEqual(['Overview', 'Sessions'])
+    expect(tabNames()).toEqual(['Overview', 'Sessions', 'Agents'])
     // The preset, not an empty dashboard: a reset is a working dashboard back.
     expect(screen.getByRole('region', { name: 'GPU Utilization' })).toBeInTheDocument()
 
     // And it is a reset, not a write: the server is holding nothing again.
     await reload(fetchMock, '/pages/overview')
-    expect(tabNames()).toEqual(['Overview', 'Sessions'])
+    expect(tabNames()).toEqual(['Overview', 'Sessions', 'Agents'])
   })
 
   it('takes nothing when the operator backs out', async () => {
