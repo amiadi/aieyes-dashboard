@@ -7,10 +7,10 @@
 //!
 //! | Client | Read from | Checked against |
 //! | --- | --- | --- |
-//! | VS Code (Copilot Chat) | `User-Agent: GitHubCopilotChat/<v>`; `X-Interaction-Type: conversation-subagent` on a sub-agent's request | microsoft/vscode-copilot-chat 0.44 |
-//! | opencode 2.x | `User-Agent: opencode/<channel>/<v>/<app>`; `x-opencode-session-id`, `x-opencode-parent-session-id` | opencode 2.5.1 `session/model-request.ts` |
+//! | VS Code (Copilot Chat) | `User-Agent: GitHubCopilotChat/<v>`; `X-Interaction-Type: conversation-subagent` on a sub-agent's request | vscode-copilot-chat 0.44 and Copilot 0.79 in microsoft/vscode; 0.61 seen on the operator's machines |
+//! | opencode 2.x | `User-Agent: opencode/<channel>/<v>/<app>`; `x-opencode-session-id`, `x-opencode-parent-session-id` | opencode 2.2.5 and 2.5.1 `session/model-request.ts`; `opencode/latest/2.2.5/desktop` seen on the operator's machines |
 //! | Open WebUI | `X-OpenWebUI-User-Name` / `-User-Id`, sent when its `ENABLE_FORWARD_USER_INFO_HEADERS=true` | open-webui 0.14.0 `utils/headers.py` |
-//! | omp (oh-my-pi) | `User-Agent: omp/<v>`; `x-session-id` | oh-my-pi 19.4.11 `inference-headers.ts` |
+//! | omp (oh-my-pi) | `User-Agent: omp/<v>`; `x-session-id` | oh-my-pi 19.4.11 `inference-headers.ts`; a task sub-agent runs in its own session (`task/executor.ts`) but its requests carry no parent id |
 //!
 //! Anything else is named by the first product token of its `User-Agent`, as
 //! sent. Nothing here is a guess: an absent header leaves the field absent.
@@ -143,6 +143,13 @@ mod tests {
 
     #[test]
     fn vscode_is_named_by_its_user_agent_and_its_sub_agents_are_marked() {
+        for version in ["0.61.0", "0.79.0"] {
+            let h = headers(&[("user-agent", &format!("GitHubCopilotChat/{version}"))]);
+            assert_eq!(
+                client_name(&h),
+                Some(format!("VS Code (Copilot Chat {version})"))
+            );
+        }
         let h = headers(&[("user-agent", "GitHubCopilotChat/0.44.0")]);
         assert_eq!(
             client_name(&h).as_deref(),
@@ -170,6 +177,14 @@ mod tests {
             native_agent(&h),
             (Some("ses_child".into()), Some("ses_root".into()))
         );
+        // The User-Agent seen on the operator's opencode desktop.
+        let desktop = headers(&[("user-agent", "opencode/latest/2.2.5/desktop")]);
+        assert_eq!(
+            client_name(&desktop).as_deref(),
+            Some("opencode 2.2.5 (desktop)")
+        );
+        let cli = headers(&[("user-agent", "opencode/beta/3.0.0/cli")]);
+        assert_eq!(client_name(&cli).as_deref(), Some("opencode 3.0.0 (cli)"));
         let plain = headers(&[("user-agent", "opencode/unknown/unknown/opencode")]);
         assert_eq!(client_name(&plain).as_deref(), Some("opencode"));
     }

@@ -141,13 +141,17 @@ on your own machines with the header log described further down.
 
 | Client (version checked) | What the proxy reads | What you see without any setup |
 | --- | --- | --- |
-| VS Code, Copilot Chat custom endpoint (0.44) | `User-Agent: GitHubCopilotChat/<v>`; `X-Interaction-Type: conversation-subagent` | Agent **VS Code**, with **VS Code · subagent** under it. Sub-agents are one combined row: VS Code does not name them one by one. |
-| opencode / opencode desktop (2.5.1) | `User-Agent: opencode/<channel>/<v>/<app>`; `x-opencode-session-id`; `x-opencode-parent-session-id` | One agent per opencode session. A sub-agent (task) session sits under the session that started it, automatically. |
+| VS Code, Copilot Chat custom endpoint (source 0.44 and 0.79; `GitHubCopilotChat/0.61.0` seen in the lab) | `User-Agent: GitHubCopilotChat/<v>`; `X-Interaction-Type: conversation-subagent` | Agent **VS Code**, with **VS Code · subagent** under it. Sub-agents are one combined row: VS Code does not name them one by one. |
+| opencode / opencode desktop (source 2.2.5 and 2.5.1; `opencode/latest/2.2.5/desktop` seen in the lab) | `User-Agent: opencode/<channel>/<v>/<app>`; `x-opencode-session-id`; `x-opencode-parent-session-id` | One agent per opencode session. A sub-agent (task) session sits under the session that started it, automatically. |
 | Open WebUI (0.14.0) | `X-OpenWebUI-User-Name` / `X-OpenWebUI-User-Id`, sent only with `ENABLE_FORWARD_USER_INFO_HEADERS=true` | One agent per Open WebUI user, all under the Open WebUI server's IP. |
-| omp / oh-my-pi (19.4.11) | `User-Agent: omp/<v>`; `x-session-id` | One agent per omp conversation. |
+| omp / oh-my-pi (19.4.11) | `User-Agent: omp/<v>`; `x-session-id` | One agent per omp conversation. Task sub-agents are agents of their own, but at the top level: omp sends no parent id. |
 | anything else | the first token of `User-Agent`, e.g. `python-requests/2.32.3` | The client name only; the IP row as before. |
 
-The client name is shown beside each agent and on the machine row. None of
+The `User-Agent` is matched by its prefix (`GitHubCopilotChat/`,
+`opencode/`, `omp/`), so newer versions keep matching. For opencode the
+version and the surface (`desktop`, `cli`) are read from it and shown, e.g.
+`opencode 2.2.5 (desktop)`. The client name is shown beside each agent and on
+the machine row. None of
 these clients sends a hostname or an OS, so those read `unknown` until you
 add the headers below.
 
@@ -260,10 +264,14 @@ providers:
          X-AIEyes-OS: "!uname -sr"
 ```
 
-Each conversation is an agent through `x-session-id`. Whether omp's task
-sub-agents get their own `x-session-id`, and whether anything links them to
-their parent, was not confirmed in its source. Check with the header log; if
-the sub-agents share their parent's id, they are counted in the parent's row.
+Each conversation is an agent through `x-session-id`. In omp's source, a task
+sub-agent runs in a session of its own, so it gets its own `x-session-id` and
+its own row. Its requests carry nothing that names the parent conversation,
+so it shows at the top level, beside its parent, not under it. Headers set in
+`models.yml` are the same for the parent and its sub-agents, so they cannot
+add the link either. (omp's `parentSessionId` exists, but only on side
+requests such as `/btw`, which it folds into the parent's `x-session-id`.)
+This was read from the code, not observed: confirm with the header log.
 
 ### Any other agent or framework
 
