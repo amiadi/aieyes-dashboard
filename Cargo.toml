@@ -41,6 +41,7 @@ async-trait = "0.1"
 prometheus-parse = "0.2"
 futures-util = "0.3"
 tokio-tungstenite = "0.30.0"
+libc = "0.2.191"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 nvml-wrapper = "0.12"

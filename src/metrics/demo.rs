@@ -188,6 +188,7 @@ fn sessions(
                 parent_agent_id: parent.map(str::to_string),
                 hostname: machine.map(|(h, _)| h.to_string()),
                 os: machine.map(|(_, o)| o.to_string()),
+                resolved_hostname: None,
                 client: Some(
                     if agent.is_some() {
                         "omp 19.4.11"

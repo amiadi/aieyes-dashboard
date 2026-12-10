@@ -605,6 +605,7 @@ Otherwise generated tokens are counted one per streamed chunk and flagged
 | `--proxy LISTEN=UPSTREAM`                  | —       | One listener per engine; repeat or comma-separate        |
 | `--proxy-trust-forwarded`                  | off     | Take the client from `X-Forwarded-For` (behind an LB)    |
 | `--proxy-log-headers`                      | off     | Log each proxied request's headers, credentials redacted |
+| `--proxy-resolve-hostnames`                | off     | Name clients without `X-AIEyes-Hostname` by reverse DNS  |
 | `--session-idle-secs`                      | 60      | Quiet time after which a session is no longer active     |
 | `--session-expire-secs`                    | 1800    | Quiet time after which a session is forgotten            |
 

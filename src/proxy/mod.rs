@@ -13,6 +13,7 @@
 
 pub mod clients;
 pub mod parse;
+pub mod rdns;
 pub mod sessions;
 
 use axum::body::{Body, Bytes};
@@ -68,6 +69,7 @@ pub struct Proxy {
     sessions: Arc<Sessions>,
     trust_forwarded: bool,
     log_headers: bool,
+    resolver: Option<Arc<rdns::Resolver>>,
 }
 
 impl Proxy {
@@ -75,7 +77,14 @@ impl Proxy {
     /// when present, for a proxy that itself sits behind a load balancer.
     /// `log_headers`: log every request's headers, secrets redacted, so an
     /// operator can see what a client actually sends.
-    pub fn new(sessions: Arc<Sessions>, trust_forwarded: bool, log_headers: bool) -> Arc<Self> {
+    /// `resolve_hostnames`: look up the name of a client that sends no
+    /// `X-AIEyes-Hostname` by reverse DNS, in the background (see `rdns`).
+    pub fn new(
+        sessions: Arc<Sessions>,
+        trust_forwarded: bool,
+        log_headers: bool,
+        resolve_hostnames: bool,
+    ) -> Arc<Self> {
         let client = reqwest::Client::builder()
             // The engine is on this host or this network; an HTTP(S)_PROXY
             // meant for the internet must not catch it.
@@ -86,11 +95,13 @@ impl Proxy {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("a plain HTTP client always builds");
+        let resolver = resolve_hostnames.then(|| rdns::Resolver::new(sessions.clone()));
         Arc::new(Self {
             client,
             sessions,
             trust_forwarded,
             log_headers,
+            resolver,
         })
     }
 
@@ -322,6 +333,9 @@ async fn forward(
             let client = proxy
                 .sessions
                 .begin(&client, &info, &listener.upstream, &model);
+            if let (Some(resolver), None) = (&proxy.resolver, &info.hostname) {
+                resolver.want(&client.ip);
+            }
             Some(Tracked {
                 sessions: proxy.sessions.clone(),
                 client,
@@ -667,7 +681,7 @@ mod tests {
 
     async fn proxy_to(upstream: &str) -> (String, Arc<Sessions>) {
         let sessions = Arc::new(Sessions::new(sessions::Config::default()));
-        let proxy = Proxy::new(sessions.clone(), false, true);
+        let proxy = Proxy::new(sessions.clone(), false, true, false);
         let app = router(proxy, upstream.to_string());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
