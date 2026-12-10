@@ -54,6 +54,8 @@ pub struct ClientInfo {
     pub parent_agent_id: Option<String>,
     pub hostname: Option<String>,
     pub os: Option<String>,
+    /// The client program, from its `User-Agent` or its own headers.
+    pub client: Option<String>,
 }
 
 /// Session timing, from the command line.
@@ -154,6 +156,9 @@ pub struct SessionReport {
     pub hostname: Option<String>,
     /// The `X-AIEyes-OS` it sent; null when it sent none.
     pub os: Option<String>,
+    /// The client program, e.g. `VS Code (Copilot Chat 0.44.0)` or the first
+    /// token of an unknown `User-Agent`; null when it sent none.
+    pub client: Option<String>,
     pub active: bool,
     pub in_flight: u32,
     pub requests: u64,
@@ -282,6 +287,9 @@ impl Sessions {
             if info.os.is_some() {
                 known.os = info.os.clone();
             }
+            if info.client.is_some() {
+                known.client = info.client.clone();
+            }
         });
         self.with_usage(&key, upstream, model, |u, _| {
             u.in_flight += 1;
@@ -386,6 +394,7 @@ impl Sessions {
                     parent_agent_id: s.info.parent_agent_id.clone(),
                     hostname: s.info.hostname.clone(),
                     os: s.info.os.clone(),
+                    client: s.info.client.clone(),
                     active: in_flight > 0
                         || now.duration_since(s.last_seen) < self.config.idle_after,
                     in_flight,
@@ -589,6 +598,7 @@ mod tests {
             parent_agent_id: None,
             hostname: Some("build-01".into()),
             os: Some("Ubuntu 24.04".into()),
+            client: None,
         };
         s.begin(&agent("10.0.0.5", "planner"), &host, UP, "m");
         let sub = ClientInfo {

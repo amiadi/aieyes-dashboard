@@ -188,6 +188,14 @@ fn sessions(
                 parent_agent_id: parent.map(str::to_string),
                 hostname: machine.map(|(h, _)| h.to_string()),
                 os: machine.map(|(_, o)| o.to_string()),
+                client: Some(
+                    if agent.is_some() {
+                        "omp 19.4.11"
+                    } else {
+                        "curl/8.5.0"
+                    }
+                    .into(),
+                ),
                 active: in_flight > 0 || i < 4,
                 in_flight,
                 requests,

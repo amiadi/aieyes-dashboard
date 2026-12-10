@@ -11,6 +11,7 @@
 //! Each `--proxy LISTEN=UPSTREAM` is one listener. The proxy sets no timeout
 //! on a request or a response: a long generation is never cut off.
 
+pub mod clients;
 pub mod parse;
 pub mod sessions;
 
@@ -189,7 +190,7 @@ pub const MAX_LABEL_CHARS: usize = 128;
 /// One identity header as a label: trimmed, control characters dropped,
 /// at most [`MAX_LABEL_CHARS`]. UTF-8 is accepted, so a name in any
 /// script survives. Absent, empty or not UTF-8 is `None`.
-fn label(headers: &HeaderMap, name: &str) -> Option<String> {
+pub(crate) fn label(headers: &HeaderMap, name: &str) -> Option<String> {
     let value = std::str::from_utf8(headers.get(name)?.as_bytes()).ok()?;
     let text: String = value
         .trim()
@@ -202,18 +203,32 @@ fn label(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 /// Who sent a request: its address, plus whatever the client said about
-/// itself in the `X-AIEyes-*` headers. Nothing is inferred: a client that
-/// sends no header is its address alone, as it always was.
+/// itself. The `X-AIEyes-*` headers come first; without them, the headers a
+/// known client sends of its own accord ([`clients`]) name the agent. Nothing
+/// is inferred: a client that sends neither is its address alone, as it
+/// always was.
 fn client_identity(
     headers: &HeaderMap,
     peer: SocketAddr,
     trust_forwarded: bool,
 ) -> (ClientKey, ClientInfo) {
-    let agent_id = label(headers, AGENT_ID_HEADER);
-    let parent_agent_id = agent_id
-        .as_ref()
-        .and_then(|_| label(headers, PARENT_AGENT_ID_HEADER))
-        .filter(|parent| Some(parent) != agent_id.as_ref());
+    let explicit = label(headers, AGENT_ID_HEADER);
+    let (mut agent_id, mut parent_agent_id) = match explicit {
+        Some(id) => {
+            let parent = label(headers, PARENT_AGENT_ID_HEADER);
+            (Some(id), parent)
+        }
+        None => clients::native_agent(headers),
+    };
+    // VS Code marks a sub-agent's request but names neither it nor its
+    // parent: its sub-agents are one row under the agent that started them.
+    if parent_agent_id.is_none() && clients::is_vscode_subagent(headers) {
+        let base = agent_id.unwrap_or_else(|| clients::VSCODE_AGENT.to_string());
+        agent_id = Some(format!("{base}{}", clients::SUBAGENT_SUFFIX));
+        parent_agent_id = Some(base);
+    }
+    let parent_agent_id = parent_agent_id.filter(|p| Some(p) != agent_id.as_ref());
+    let parent_agent_id = agent_id.as_ref().and(parent_agent_id);
     (
         ClientKey {
             ip: client_ip(headers, peer, trust_forwarded),
@@ -223,6 +238,7 @@ fn client_identity(
             parent_agent_id,
             hostname: label(headers, HOSTNAME_HEADER),
             os: label(headers, OS_HEADER),
+            client: clients::client_name(headers),
         },
     )
 }
@@ -505,6 +521,38 @@ mod tests {
         let (key, info) = client_identity(&HeaderMap::new(), peer, false);
         assert_eq!(key, ClientKey::ip("10.0.0.9"));
         assert_eq!(info, ClientInfo::default());
+
+        // A known client's own headers name the agent when ours are absent…
+        let mut h = HeaderMap::new();
+        h.insert("x-opencode-session-id", "ses_child".parse().unwrap());
+        h.insert("x-opencode-parent-session-id", "ses_root".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("ses_child"));
+        assert_eq!(info.parent_agent_id.as_deref(), Some("ses_root"));
+        // …and ours win when both are sent.
+        h.insert(AGENT_ID_HEADER, "reviewer".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("reviewer"));
+        assert_eq!(info.parent_agent_id, None);
+
+        // A VS Code sub-agent goes under its agent, named or not.
+        let mut h = HeaderMap::new();
+        h.insert("user-agent", "GitHubCopilotChat/0.44.0".parse().unwrap());
+        h.insert(
+            "x-interaction-type",
+            "conversation-subagent".parse().unwrap(),
+        );
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("VS Code · subagent"));
+        assert_eq!(info.parent_agent_id.as_deref(), Some("VS Code"));
+        assert_eq!(
+            info.client.as_deref(),
+            Some("VS Code (Copilot Chat 0.44.0)")
+        );
+        h.insert(AGENT_ID_HEADER, "ami-laptop".parse().unwrap());
+        let (key, info) = client_identity(&h, peer, false);
+        assert_eq!(key.agent_id.as_deref(), Some("ami-laptop · subagent"));
+        assert_eq!(info.parent_agent_id.as_deref(), Some("ami-laptop"));
 
         let mut h = HeaderMap::new();
         h.insert(AGENT_ID_HEADER, "  coder-1 ".parse().unwrap());
