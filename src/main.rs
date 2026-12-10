@@ -269,6 +269,20 @@ struct RunArgs {
     )]
     proxy_log_headers: bool,
 
+    /// Name a proxied client that sends no X-AIEyes-Hostname by reverse DNS
+    /// on its address, through this host's resolver (/etc/hosts, then DNS).
+    /// Off by default. Lookups run in the background, time out after 2 s and
+    /// are cached; an address with no name stays unnamed.
+    #[arg(
+        long,
+        env = "AIEYES_DASHBOARD_PROXY_RESOLVE_HOSTNAMES",
+        value_parser = clap::builder::BoolishValueParser::new(),
+        num_args = 0..=1,
+        default_value_t = false,
+        default_missing_value = "true"
+    )]
+    proxy_resolve_hostnames: bool,
+
     /// Make no request to the internet: no Hugging Face model metadata and no
     /// provider avatars. For hosts in a network without internet access,
     /// where every lookup would only time out. Models still show by name.
@@ -537,6 +551,7 @@ fn start_proxies(args: &RunArgs) -> Result<Proxies, Box<dyn std::error::Error>> 
         sessions.clone(),
         args.proxy_trust_forwarded,
         args.proxy_log_headers,
+        args.proxy_resolve_hostnames,
     );
     let tasks = specs
         .into_iter()

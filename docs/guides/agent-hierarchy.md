@@ -188,8 +188,26 @@ lose; sub-agents then show as **vscode-ami · subagent** under
 **vscode-ami**. VS Code ignores `X-Forwarded-For` and some other headers in
 `requestHeaders`, but not the `X-AIEyes-*` ones.
 
+When another VS Code extension calls a model through Copilot's language
+model API, VS Code adds `x-onbehalf-extension-id: <publisher.name>/<version>`.
+That extension then shows as its own agent under **VS Code**.
+
+What VS Code's other headers mean, from the Copilot Chat source and seen on a
+lab machine (`GitHubCopilotChat/0.61.0`):
+
+| Header | Meaning | Used |
+| --- | --- | --- |
+| `x-interaction-type` | `conversation-agent`, `conversation-subagent`, `conversation-compaction`, `conversation-background`, … | Yes: `conversation-subagent` makes the sub-agent row |
+| `x-onbehalf-extension-id` | the extension calling through Copilot | Yes: that extension is an agent |
+| `x-interaction-id` | a new id per message the user sends; a sub-agent's requests share their turn's id. One value per VS Code window, so parallel chats overwrite it (the source calls it approximate) | No: it would add a row per message, not per agent |
+| `x-agent-task-id`, `x-request-id` | a new id per request | No |
+| `x-initiator` | `user` for the request answering the user, `agent` for the follow-up requests of a tool loop | No: both belong to the same agent |
+| `openai-intent` | where the request came from (panel, agent mode, inline, …) | No |
+| `x-github-api-version`, `x-vscode-user-agent-library-version` | protocol versions | No |
+
 Not possible: telling one VS Code sub-agent from another, or one chat from
-another. VS Code does not put a chat or sub-agent id on the request.
+another. No header carries a sub-agent or chat id; the sub-agent invocation
+id VS Code has internally is not sent.
 
 Not checked: the official **Ollama** extension for VS Code (which replaces the
 built-in Ollama provider). Its headers are unknown; use Custom Endpoint with
@@ -198,26 +216,49 @@ the header log.
 
 ### opencode (CLI and desktop, 2.x)
 
-Headers go on the provider entry in `opencode.json`, and `{env:NAME}` reads
-an environment variable:
+Headers go in the provider's `options` in `opencode.json`: the global
+`~/.config/opencode/opencode.json` (on Windows `C:\Users\<you>\.config\opencode\opencode.json`)
+or a project's own `opencode.json`, which wins. CLI and desktop read the same
+files. `{env:NAME}` is replaced with an environment variable (an unset one
+becomes empty, which the proxy ignores). Checked against the opencode 2.2.5
+source, which still reads this `provider` layout:
 
 ```jsonc
 {
-  "providers": {
-    "ollama": {
-      "settings": { "baseURL": "http://Z8:11435/v1" },
-      "headers": {
-        "X-AIEyes-Hostname": "{env:AIEYES_HOSTNAME}",
-        "X-AIEyes-OS": "{env:AIEYES_OS}"
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "z8-ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Z8 Ollama",
+      "options": {
+        "baseURL": "http://Z8:11435/v1",
+        // "apiKey": "{env:VLLM_API_KEY}",  // for a vLLM that needs a key
+        "headers": {
+          "X-AIEyes-Hostname": "{env:AIEYES_HOSTNAME}",
+          "X-AIEyes-OS": "{env:AIEYES_OS}"
+        }
+      },
+      "models": {
+        "qwen3-coder:30b": { "name": "Qwen3 Coder" }
       }
     }
   }
 }
 ```
 
-Export `AIEYES_HOSTNAME` and `AIEYES_OS` in the environment opencode starts
-from (most shells set `HOSTNAME` without exporting it). Agents and sub-agents
-need no setup. Session ids are long (`ses_…`); hover a row for the full id.
+opencode reads the variables when it starts, so restart it after setting them:
+
+- Linux, CLI: in `~/.bashrc`, `export AIEYES_HOSTNAME=$(hostname)` and
+  `export AIEYES_OS="Ubuntu 24.04"` (most shells set `HOSTNAME` without
+  exporting it).
+- Linux, desktop app started from the menu: it does not read `~/.bashrc`. Put
+  `AIEYES_HOSTNAME=<name>` and `AIEYES_OS=<os>` in
+  `~/.config/environment.d/aieyes.conf` and log in again.
+- Windows: `{env:COMPUTERNAME}` works as is; `setx AIEYES_OS "Windows 11"` for the OS.
+- macOS: `launchctl setenv AIEYES_HOSTNAME $(hostname -s)`.
+
+Agents and sub-agents need no setup. Session ids are long (`ses_…`); hover a
+row for the full id.
 
 ### Open WebUI
 
@@ -277,6 +318,39 @@ This was read from the code, not observed: confirm with the header log.
 
 Use the headers in [The headers](#the-headers) above. That is the contract,
 and it works with any client that can add HTTP headers.
+
+## Filling in the hostname automatically
+
+### On the client: which configs can read the machine's name
+
+| Client | Can `X-AIEyes-Hostname` read the machine's name? |
+| --- | --- |
+| VS Code `requestHeaders` | No. The only substitution in a header value is `${apiKey}` (checked in the Copilot source); type the name in. |
+| opencode | Yes, from an environment variable: `"{env:AIEYES_HOSTNAME}"`. |
+| omp | Yes, from a command: `"!hostname"`. |
+| Open WebUI | No: its placeholders are about the user and chat, and a browser sends no hostname. |
+| Your own code | Yes: `socket.gethostname()`, `os.hostname()`, … (see the examples above). |
+
+### On the server: reverse DNS (`--proxy-resolve-hostnames`)
+
+With `AIEYES_DASHBOARD_PROXY_RESOLVE_HOSTNAMES=1` (or `--proxy-resolve-hostnames`),
+the agent asks its own host's resolver for the name of each client address
+that sent no `X-AIEyes-Hostname`. This needs no client setup. The machine row
+then shows that name marked **(DNS)**; a hostname a client sends always wins.
+
+- It uses the host's normal lookup order: `/etc/hosts` first, then DNS as
+  `/etc/nsswitch.conf` says. In an air-gapped lab, either a local DNS server
+  with reverse (PTR) records, or lines like `10.0.0.31 ami-laptop` in the
+  agent host's `/etc/hosts`, are enough. With the agent in Docker (host
+  networking), the container's own `/etc/hosts` and resolver are used, so add
+  names with `extra_hosts:` in the compose file or rely on the DNS server.
+- An address with no name stays `unknown`. Nothing is guessed.
+- Lookups never slow a request: they run in the background, at most one per
+  address at a time, give up after 2 seconds, and are cached for 10 minutes
+  (5 minutes when there was no name). With no resolver at all, the cost is one
+  failed lookup per client address every 5 minutes.
+- The name is the address's name, so behind NAT or a shared gateway every
+  client gets the gateway's name. Use the header there.
 
 ## Checking what a client actually sends
 

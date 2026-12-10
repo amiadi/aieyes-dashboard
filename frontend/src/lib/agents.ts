@@ -45,6 +45,9 @@ export interface ClientMachine {
   hostname: string | null
   /** Every distinct hostname reported from this address. */
   hostnames: string[]
+  /** `hostname` came from reverse DNS on the address, not from a client:
+   *  set only when no client on it reported one. */
+  hostnameFromDns: boolean
   /** The most recently reported OS, or null when none was sent. */
   os: string | null
   /** Every distinct client program seen from this address, by name. */
@@ -196,9 +199,11 @@ function machine(ip: string, sessions: SessionReport[]): ClientMachine {
   const named = roots.filter((r) => r.id !== null)
   const countAll = (n: AgentNode): number => n.children.reduce((t, c) => t + 1 + countAll(c), 0)
 
+  const dns = sessions.find((s) => s.resolved_hostname)?.resolved_hostname ?? null
   return {
     ip,
-    hostname: hostnames[0] ?? null,
+    hostname: hostnames[0] ?? dns,
+    hostnameFromDns: hostnames.length === 0 && dns !== null,
     hostnames: [...new Set(hostnames)],
     os: reported((s) => s.os)[0] ?? null,
     clients: [...new Set(reported((s) => s.client))].sort(),

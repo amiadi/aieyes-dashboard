@@ -106,6 +106,12 @@ function MachineCard({
         <span className="font-mono text-[13px] text-zinc-100">{machine.ip}</span>
         <Field label="Host" title={machine.hostnames.join(', ')}>
           {machine.hostname ?? <Unknown />}
+          {machine.hostnameFromDns && (
+            <span className="text-[10px] text-zinc-500" title="From reverse DNS on the address">
+              {' '}
+              (DNS)
+            </span>
+          )}
           {machine.hostnames.length > 1 && (
             <span className="text-zinc-500"> +{machine.hostnames.length - 1}</span>
           )}

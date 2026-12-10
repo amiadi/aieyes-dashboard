@@ -159,6 +159,9 @@ pub struct SessionReport {
     /// The client program, e.g. `VS Code (Copilot Chat 0.44.0)` or the first
     /// token of an unknown `User-Agent`; null when it sent none.
     pub client: Option<String>,
+    /// The name reverse DNS gives `client_ip`, with
+    /// `--proxy-resolve-hostnames`; null when off or when it has none.
+    pub resolved_hostname: Option<String>,
     pub active: bool,
     pub in_flight: u32,
     pub requests: u64,
@@ -197,6 +200,8 @@ pub struct Sessions {
     config: Config,
     routes: Mutex<Vec<ProxyRoute>>,
     inner: Mutex<HashMap<ClientKey, Session>>,
+    /// Reverse DNS answers by client address (see `rdns`).
+    resolved: Mutex<HashMap<String, String>>,
     start: Instant,
 }
 
@@ -213,8 +218,18 @@ impl Sessions {
             config,
             routes: Mutex::new(Vec::new()),
             inner: Mutex::new(HashMap::new()),
+            resolved: Mutex::new(HashMap::new()),
             start: Instant::now(),
         }
+    }
+
+    /// Records what reverse DNS said about `ip`: a name, or none.
+    pub fn set_resolved_hostname(&self, ip: &str, name: Option<String>) {
+        let mut resolved = lock(&self.resolved);
+        match name {
+            Some(name) => resolved.insert(ip.to_string(), name),
+            None => resolved.remove(ip),
+        };
     }
 
     pub fn add_route(&self, route: ProxyRoute) {
@@ -360,6 +375,7 @@ impl Sessions {
     pub fn report(&self) -> SessionsReport {
         let now = Instant::now();
         let second = self.second(now);
+        let resolved = lock(&self.resolved).clone();
         let mut inner = lock(&self.inner);
         inner.retain(|_, s| {
             let busy = s.models.values().any(|u| u.in_flight > 0);
@@ -395,6 +411,7 @@ impl Sessions {
                     hostname: s.info.hostname.clone(),
                     os: s.info.os.clone(),
                     client: s.info.client.clone(),
+                    resolved_hostname: resolved.get(&key.ip).cloned(),
                     active: in_flight > 0
                         || now.duration_since(s.last_seen) < self.config.idle_after,
                     in_flight,
