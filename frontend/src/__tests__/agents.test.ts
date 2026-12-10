@@ -135,3 +135,21 @@ describe('client programs', () => {
     expect(m.clients).toEqual(['VS Code (Copilot Chat 0.44.0)', 'opencode 2.5.1'])
   })
 })
+
+describe('reverse DNS names', () => {
+  it('names a machine from DNS only when no client reported a hostname', () => {
+    const [dnsOnly] = buildClientTree(
+      sessions([agent('10.0.0.5', null, { resolved_hostname: 'ws-05.lab' })]),
+    )
+    expect(dnsOnly.hostname).toBe('ws-05.lab')
+    expect(dnsOnly.hostnameFromDns).toBe(true)
+
+    const [reported] = buildClientTree(
+      sessions([
+        agent('10.0.0.5', 'a', { hostname: 'ami-laptop', resolved_hostname: 'ws-05.lab' }),
+      ]),
+    )
+    expect(reported.hostname).toBe('ami-laptop')
+    expect(reported.hostnameFromDns).toBe(false)
+  })
+})

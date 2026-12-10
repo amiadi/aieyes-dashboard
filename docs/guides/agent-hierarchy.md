@@ -296,6 +296,39 @@ This was read from the code, not observed: confirm with the header log.
 Use the headers in [The headers](#the-headers) above. That is the contract,
 and it works with any client that can add HTTP headers.
 
+## Filling in the hostname automatically
+
+### On the client: which configs can read the machine's name
+
+| Client | Can `X-AIEyes-Hostname` read the machine's name? |
+| --- | --- |
+| VS Code `requestHeaders` | No. The only substitution in a header value is `${apiKey}` (checked in the Copilot source); type the name in. |
+| opencode | Yes, from an environment variable: `"{env:AIEYES_HOSTNAME}"`. |
+| omp | Yes, from a command: `"!hostname"`. |
+| Open WebUI | No: its placeholders are about the user and chat, and a browser sends no hostname. |
+| Your own code | Yes: `socket.gethostname()`, `os.hostname()`, … (see the examples above). |
+
+### On the server: reverse DNS (`--proxy-resolve-hostnames`)
+
+With `AIEYES_DASHBOARD_PROXY_RESOLVE_HOSTNAMES=1` (or `--proxy-resolve-hostnames`),
+the agent asks its own host's resolver for the name of each client address
+that sent no `X-AIEyes-Hostname`. This needs no client setup. The machine row
+then shows that name marked **(DNS)**; a hostname a client sends always wins.
+
+- It uses the host's normal lookup order: `/etc/hosts` first, then DNS as
+  `/etc/nsswitch.conf` says. In an air-gapped lab, either a local DNS server
+  with reverse (PTR) records, or lines like `10.0.0.31 ami-laptop` in the
+  agent host's `/etc/hosts`, are enough. With the agent in Docker (host
+  networking), the container's own `/etc/hosts` and resolver are used, so add
+  names with `extra_hosts:` in the compose file or rely on the DNS server.
+- An address with no name stays `unknown`. Nothing is guessed.
+- Lookups never slow a request: they run in the background, at most one per
+  address at a time, give up after 2 seconds, and are cached for 10 minutes
+  (5 minutes when there was no name). With no resolver at all, the cost is one
+  failed lookup per client address every 5 minutes.
+- The name is the address's name, so behind NAT or a shared gateway every
+  client gets the gateway's name. Use the header there.
+
 ## Checking what a client actually sends
 
 ### The proxy's header log

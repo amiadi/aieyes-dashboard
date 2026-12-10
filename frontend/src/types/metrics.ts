@@ -50,6 +50,9 @@ export interface SessionReport {
   /** The client program, from its User-Agent or its own headers (e.g.
    *  "VS Code (Copilot Chat 0.44.0)", "opencode 2.5.1"); null when unknown. */
   client?: string | null
+  /** The name reverse DNS gave `client_ip` (agent run with
+   *  `--proxy-resolve-hostnames`); null when off or when it has none. */
+  resolved_hostname?: string | null
   /** A request in flight, or one within `idle_after_s`. */
   active: boolean
   in_flight: number
