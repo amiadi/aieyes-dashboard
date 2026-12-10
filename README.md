@@ -603,8 +603,14 @@ Otherwise generated tokens are counted one per streamed chunk and flagged
 | ------------------------------------------ | ------- | -------------------------------------------------------- |
 | `--proxy LISTEN=UPSTREAM`                  | —       | One listener per engine; repeat or comma-separate        |
 | `--proxy-trust-forwarded`                  | off     | Take the client from `X-Forwarded-For` (behind an LB)    |
+| `--proxy-log-headers`                      | off     | Log each proxied request's headers, credentials redacted |
 | `--session-idle-secs`                      | 60      | Quiet time after which a session is no longer active     |
 | `--session-expire-secs`                    | 1800    | Quiet time after which a session is forgotten            |
+
+Clients that send the optional `X-AIEyes-Agent-Id` / `X-AIEyes-Parent-Agent-Id`
+/ `X-AIEyes-Hostname` / `X-AIEyes-OS` headers are also shown on the **Agents**
+page as machines, agents and sub-agents. See
+[the agent instrumentation guide](docs/guides/agent-hierarchy.md).
 
 Two test tools ship in the same binary: `aieyes-dashboard mock-engine` (a
 stand-in Ollama/OpenAI engine) and `aieyes-dashboard loadtest` (concurrent
