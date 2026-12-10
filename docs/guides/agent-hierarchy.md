@@ -131,6 +131,145 @@ const coder = new OpenAI({
 })
 ```
 
+## Clients that are recognised without instrumenting
+
+Some clients already send headers that name themselves or their sessions.
+When a request carries **no** `X-AIEyes-Agent-Id`, the proxy reads those
+instead. Each row below was checked in the client's source code, at the
+version named. A client can change what it sends in any release, so confirm
+on your own machines with the header log described further down.
+
+| Client (version checked) | What the proxy reads | What you see without any setup |
+| --- | --- | --- |
+| VS Code, Copilot Chat custom endpoint (0.44) | `User-Agent: GitHubCopilotChat/<v>`; `X-Interaction-Type: conversation-subagent` | Agent **VS Code**, with **VS Code · subagent** under it. Sub-agents are one combined row: VS Code does not name them one by one. |
+| opencode / opencode desktop (2.5.1) | `User-Agent: opencode/<channel>/<v>/<app>`; `x-opencode-session-id`; `x-opencode-parent-session-id` | One agent per opencode session. A sub-agent (task) session sits under the session that started it, automatically. |
+| Open WebUI (0.14.0) | `X-OpenWebUI-User-Name` / `X-OpenWebUI-User-Id`, sent only with `ENABLE_FORWARD_USER_INFO_HEADERS=true` | One agent per Open WebUI user, all under the Open WebUI server's IP. |
+| omp / oh-my-pi (19.4.11) | `User-Agent: omp/<v>`; `x-session-id` | One agent per omp conversation. |
+| anything else | the first token of `User-Agent`, e.g. `python-requests/2.32.3` | The client name only; the IP row as before. |
+
+The client name is shown beside each agent and on the machine row. None of
+these clients sends a hostname or an OS, so those read `unknown` until you
+add the headers below.
+
+**Do not set `X-AIEyes-Agent-Id` in opencode's or omp's config.** A fixed id
+there overrides their per-session ids, and every session collapses into one
+agent. Add only `X-AIEyes-Hostname` and `X-AIEyes-OS`.
+
+### VS Code
+
+Use the **Custom Endpoint** provider (Chat: Manage Language Models → Add
+Models → Custom Endpoint), pointed at the proxy port. Each model in
+`chatLanguageModels.json` takes a `requestHeaders` object. The values are
+fixed text, so type the machine's name in:
+
+```json
+{
+  "id": "qwen3-coder:30b",
+  "name": "Qwen3 Coder (Z8)",
+  "url": "http://Z8:11435/v1/chat/completions",
+  "toolCalling": true,
+  "vision": false,
+  "maxInputTokens": 32000,
+  "maxOutputTokens": 8000,
+  "requestHeaders": {
+    "X-AIEyes-Agent-Id": "vscode-ami",
+    "X-AIEyes-Hostname": "ami-laptop",
+    "X-AIEyes-OS": "Windows 11"
+  }
+}
+```
+
+Here `X-AIEyes-Agent-Id` is safe, because VS Code has no per-session id to
+lose; sub-agents then show as **vscode-ami · subagent** under
+**vscode-ami**. VS Code ignores `X-Forwarded-For` and some other headers in
+`requestHeaders`, but not the `X-AIEyes-*` ones.
+
+Not possible: telling one VS Code sub-agent from another, or one chat from
+another. VS Code does not put a chat or sub-agent id on the request.
+
+Not checked: the official **Ollama** extension for VS Code (which replaces the
+built-in Ollama provider). Its headers are unknown; use Custom Endpoint with
+Ollama's `/v1/chat/completions` through the proxy instead, or check it with
+the header log.
+
+### opencode (CLI and desktop, 2.x)
+
+Headers go on the provider entry in `opencode.json`, and `{env:NAME}` reads
+an environment variable:
+
+```jsonc
+{
+  "providers": {
+    "ollama": {
+      "settings": { "baseURL": "http://Z8:11435/v1" },
+      "headers": {
+        "X-AIEyes-Hostname": "{env:AIEYES_HOSTNAME}",
+        "X-AIEyes-OS": "{env:AIEYES_OS}"
+      }
+    }
+  }
+}
+```
+
+Export `AIEYES_HOSTNAME` and `AIEYES_OS` in the environment opencode starts
+from (most shells set `HOSTNAME` without exporting it). Agents and sub-agents
+need no setup. Session ids are long (`ses_…`); hover a row for the full id.
+
+### Open WebUI
+
+All Open WebUI traffic comes from the Open WebUI server, so without setup it
+is one row. To split it by user, start Open WebUI with
+`ENABLE_FORWARD_USER_INFO_HEADERS=true`. Each user is then an agent. Open WebUI
+also sends the user's email and role in these headers; the proxy does not
+keep them, but the header log prints them.
+
+Each connection also takes custom headers, with placeholders filled per
+request (`{{USER_NAME}}`, `{{USER_ID}}`, `{{CHAT_ID}}`, `{{USER_IP}}` and
+more). Two useful ones:
+
+```json
+{
+  "X-AIEyes-Hostname": "open-webui",
+  "X-Forwarded-For": "{{USER_IP}}"
+}
+```
+
+`X-Forwarded-For: {{USER_IP}}` (Open WebUI 0.13.1 or later) gives each user's
+browser address, so each user appears as their own machine. It only counts
+when the agent runs with `--proxy-trust-forwarded`, which then trusts that
+header from every client of the proxy, so any client can claim any address.
+Use it only on a network where you accept that.
+
+Not possible: the user's hostname or OS. A browser does not send them.
+Splitting by chat is possible (`"X-AIEyes-Agent-Id": "{{CHAT_ID}}"`) but not
+recommended: every chat becomes an agent, and the proxy keeps at most 256 per
+IP.
+
+### omp (oh-my-pi)
+
+Headers go on the provider in `~/.omp/agent/models.yml`. A value starting
+with `!` is a command whose output is used:
+
+```yaml
+providers:
+   z8:
+      baseUrl: http://Z8:11435/v1
+      api: openai-completions
+      headers:
+         X-AIEyes-Hostname: "!hostname"
+         X-AIEyes-OS: "!uname -sr"
+```
+
+Each conversation is an agent through `x-session-id`. Whether omp's task
+sub-agents get their own `x-session-id`, and whether anything links them to
+their parent, was not confirmed in its source. Check with the header log; if
+the sub-agents share their parent's id, they are counted in the parent's row.
+
+### Any other agent or framework
+
+Use the headers in [The headers](#the-headers) above. That is the contract,
+and it works with any client that can add HTTP headers.
+
 ## Checking what a client actually sends
 
 ### The proxy's header log

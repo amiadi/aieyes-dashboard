@@ -44,3 +44,17 @@ the proxy changes no byte (ADR-0007), and both engines ignore them.
   `docs/guides/agent-hierarchy.md`, and `--proxy-log-headers` shows what a
   client actually sends.
 - A parent is resolved among the agents on the same IP only.
+
+## Amendment: clients that already name themselves
+
+Requiring instrumentation left the clients the operator actually runs
+(VS Code, opencode, Open WebUI, omp) as bare IPs, though several already
+send headers that name their session or their parent session. When a
+request has no `X-AIEyes-Agent-Id`, the proxy now reads those
+(`src/proxy/clients.rs`), each checked in the client's source:
+`x-opencode-session-id` / `x-opencode-parent-session-id`,
+`X-OpenWebUI-User-Name`, `x-session-id`, and VS Code's
+`X-Interaction-Type: conversation-subagent`. The client program is named
+from its `User-Agent`. This is reading what was sent, not inferring: a
+client sending none of these is still its IP. The `X-AIEyes-*` headers
+always win.
