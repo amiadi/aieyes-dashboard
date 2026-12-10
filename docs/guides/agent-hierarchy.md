@@ -216,26 +216,49 @@ the header log.
 
 ### opencode (CLI and desktop, 2.x)
 
-Headers go on the provider entry in `opencode.json`, and `{env:NAME}` reads
-an environment variable:
+Headers go in the provider's `options` in `opencode.json`: the global
+`~/.config/opencode/opencode.json` (on Windows `C:\Users\<you>\.config\opencode\opencode.json`)
+or a project's own `opencode.json`, which wins. CLI and desktop read the same
+files. `{env:NAME}` is replaced with an environment variable (an unset one
+becomes empty, which the proxy ignores). Checked against the opencode 2.2.5
+source, which still reads this `provider` layout:
 
 ```jsonc
 {
-  "providers": {
-    "ollama": {
-      "settings": { "baseURL": "http://Z8:11435/v1" },
-      "headers": {
-        "X-AIEyes-Hostname": "{env:AIEYES_HOSTNAME}",
-        "X-AIEyes-OS": "{env:AIEYES_OS}"
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "z8-ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Z8 Ollama",
+      "options": {
+        "baseURL": "http://Z8:11435/v1",
+        // "apiKey": "{env:VLLM_API_KEY}",  // for a vLLM that needs a key
+        "headers": {
+          "X-AIEyes-Hostname": "{env:AIEYES_HOSTNAME}",
+          "X-AIEyes-OS": "{env:AIEYES_OS}"
+        }
+      },
+      "models": {
+        "qwen3-coder:30b": { "name": "Qwen3 Coder" }
       }
     }
   }
 }
 ```
 
-Export `AIEYES_HOSTNAME` and `AIEYES_OS` in the environment opencode starts
-from (most shells set `HOSTNAME` without exporting it). Agents and sub-agents
-need no setup. Session ids are long (`ses_…`); hover a row for the full id.
+opencode reads the variables when it starts, so restart it after setting them:
+
+- Linux, CLI: in `~/.bashrc`, `export AIEYES_HOSTNAME=$(hostname)` and
+  `export AIEYES_OS="Ubuntu 24.04"` (most shells set `HOSTNAME` without
+  exporting it).
+- Linux, desktop app started from the menu: it does not read `~/.bashrc`. Put
+  `AIEYES_HOSTNAME=<name>` and `AIEYES_OS=<os>` in
+  `~/.config/environment.d/aieyes.conf` and log in again.
+- Windows: `{env:COMPUTERNAME}` works as is; `setx AIEYES_OS "Windows 11"` for the OS.
+- macOS: `launchctl setenv AIEYES_HOSTNAME $(hostname -s)`.
+
+Agents and sub-agents need no setup. Session ids are long (`ses_…`); hover a
+row for the full id.
 
 ### Open WebUI
 
